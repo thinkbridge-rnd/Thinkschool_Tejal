@@ -1,0 +1,55 @@
+# Visual Studio / .NET
+**/bin/
+**/obj/
+**/Debug/
+**/Release/
+.vs/
+*.user
+*.suo
+*.cache
+
+# VS Code
+.vscode/
+
+# User-specific settings
+.idea/
+
+# Databases and backups
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.bak
+*.backup
+
+# Secrets and environment variables
+.env
+.env.*
+!.env.example
+**/appsettings.Development.json
+**/appsettings.*.Development.json
+secrets.json
+
+# Node.js / Angular
+**/node_modules/
+**/dist/
+**/.angular/
+**/coverage/
+**/npm-debug.log*
+
+# Python
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/venv/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

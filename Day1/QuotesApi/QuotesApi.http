@@ -1,0 +1,11 @@
+@QuotesApi_HostAddress = http://localhost:5103
+
+GET {{QuotesApi_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{QuotesApi_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

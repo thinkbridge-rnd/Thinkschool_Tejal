@@ -1,0 +1,236 @@
+diff --git a/Services/Discounts/CategoryDiscountStrategy.cs b/Services/Discounts/CategoryDiscountStrategy.cs
+new file mode 100644
+index 0000000..84a3d3c
+--- /dev/null
++++ b/Services/Discounts/CategoryDiscountStrategy.cs
+@@ -0,0 +1,19 @@
++namespace OrderRefactoring.Services.Discounts;
++
++public class CategoryDiscountStrategy : IDiscountStrategy
++{
++    public decimal Calculate(DiscountContext context)
++    {
++        decimal discount = 0m;
++
++        foreach (var item in context.Items)
++        {
++            var category = context.Products[item.ProductId].Category;
++
++            if (context.CategoryCounts[category] > 50)
++                discount += item.LineTotal * 0.005m;
++        }
++
++        return discount;
++    }
++}
+diff --git a/Services/Discounts/CouponDiscountStrategy.cs b/Services/Discounts/CouponDiscountStrategy.cs
+new file mode 100644
+index 0000000..967fd2b
+--- /dev/null
++++ b/Services/Discounts/CouponDiscountStrategy.cs
+@@ -0,0 +1,34 @@
++using OrderRefactoring.Exceptions;
++
++namespace OrderRefactoring.Services.Discounts;
++
++public class CouponDiscountStrategy : IDiscountStrategy
++{
++    public decimal Calculate(DiscountContext context)
++    {
++        var coupon = context.Coupon?.Trim().ToUpperInvariant() ?? "";
++
++        if (coupon == "SAVE10")
++            return context.SubTotal * 0.10m;
++
++        if (coupon == "FLAT50")
++            return 50m;
++
++        if (coupon.StartsWith("VIP"))
++        {
++            if (!int.TryParse(coupon.Substring(3), out var percentage)
++                || percentage < 0 || percentage > 100)
++            {
++                throw new OrderValidationException(
++                    new Dictionary<string, string[]>
++                    {
++                        ["coupon"] = ["Invalid VIP coupon."]
++                    });
++            }
++
++            return context.SubTotal * percentage / 100m;
++        }
++
++        return 0m;
++    }
++}
+diff --git a/Services/Discounts/CustomerTierDiscountStrategy.cs b/Services/Discounts/CustomerTierDiscountStrategy.cs
+new file mode 100644
+index 0000000..98f8d8e
+--- /dev/null
++++ b/Services/Discounts/CustomerTierDiscountStrategy.cs
+@@ -0,0 +1,15 @@
++namespace OrderRefactoring.Services.Discounts;
++
++public class CustomerTierDiscountStrategy : IDiscountStrategy
++{
++    public decimal Calculate(DiscountContext context)
++    {
++        return context.Customer.Tier.ToUpperInvariant() switch
++        {
++            "GOLD" => context.SubTotal * 0.10m,
++            "SILVER" => context.SubTotal * 0.05m,
++            "BRONZE" => context.SubTotal * 0.02m,
++            _ => 0m
++        };
++    }
++}
+diff --git a/Services/Discounts/DiscountContext.cs b/Services/Discounts/DiscountContext.cs
+new file mode 100644
+index 0000000..6387334
+--- /dev/null
++++ b/Services/Discounts/DiscountContext.cs
+@@ -0,0 +1,11 @@
++using OrderRefactoring.Models;
++
++namespace OrderRefactoring.Services.Discounts;
++
++public sealed record DiscountContext(
++    Customer Customer,
++    IReadOnlyList<OrderItem> Items,
++    IReadOnlyDictionary<int, Product> Products,
++    IReadOnlyDictionary<string, int> CategoryCounts,
++    decimal SubTotal,
++    string? Coupon);
+diff --git a/Services/Discounts/IDiscountStrategy.cs b/Services/Discounts/IDiscountStrategy.cs
+new file mode 100644
+index 0000000..96179bb
+--- /dev/null
++++ b/Services/Discounts/IDiscountStrategy.cs
+@@ -0,0 +1,10 @@
++namespace OrderRefactoring.Services.Discounts;
++
++/// <summary>
++/// A single discount rule. Returns the discount amount for its own rule;
++/// OrderService sums all strategies and applies the overall 40% cap.
++/// </summary>
++public interface IDiscountStrategy
++{
++    decimal Calculate(DiscountContext context);
++}
+diff --git a/Services/Discounts/OrderValueDiscountStrategy.cs b/Services/Discounts/OrderValueDiscountStrategy.cs
+new file mode 100644
+index 0000000..e5f0dcc
+--- /dev/null
++++ b/Services/Discounts/OrderValueDiscountStrategy.cs
+@@ -0,0 +1,15 @@
++namespace OrderRefactoring.Services.Discounts;
++
++public class OrderValueDiscountStrategy : IDiscountStrategy
++{
++    public decimal Calculate(DiscountContext context)
++    {
++        if (context.SubTotal > 1000)
++            return context.SubTotal * 0.03m;
++
++        if (context.SubTotal > 500)
++            return context.SubTotal * 0.01m;
++
++        return 0m;
++    }
++}
+diff --git a/Services/OrderService.cs b/Services/OrderService.cs
+index 53c7abd..be0e7a7 100644
+--- a/Services/OrderService.cs
++++ b/Services/OrderService.cs
+@@ -2,6 +2,7 @@ using OrderRefactoring.Models;
+ using OrderRefactoring.Repositories;
+ using Microsoft.Extensions.Logging;
+ using OrderRefactoring.Exceptions;
++using OrderRefactoring.Services.Discounts;
+ 
+ namespace OrderRefactoring.Services;
+ 
+@@ -9,13 +10,16 @@ public class OrderService : IOrderService
+ {
+     private readonly IOrderRepository _repository;
+     private readonly ILogger<OrderService> _logger;
++    private readonly IEnumerable<IDiscountStrategy> _discountStrategies;
+ 
+     public OrderService(
+         IOrderRepository repository,
+-        ILogger<OrderService> logger)
++        ILogger<OrderService> logger,
++        IEnumerable<IDiscountStrategy> discountStrategies)
+     {
+         _repository = repository;
+         _logger = logger;
++        _discountStrategies = discountStrategies;
+     }
+ 
+     public async Task<CreateOrderResponse> CreateOrderAsync(
+@@ -126,52 +130,21 @@ public class OrderService : IOrderService
+         // 6. Calculate subtotal
+         var subTotal = orderItems.Sum(i => i.LineTotal);
+ 
+-        // 7. Calculate discounts
+-        decimal discount = 0m;
+-
+-        discount += customer.Tier.ToUpperInvariant() switch
+-        {
+-            "GOLD" => subTotal * 0.10m,
+-            "SILVER" => subTotal * 0.05m,
+-            "BRONZE" => subTotal * 0.02m,
+-            _ => 0m
+-        };
+-
+-        if (subTotal > 1000)
+-            discount += subTotal * 0.03m;
+-        else if (subTotal > 500)
+-            discount += subTotal * 0.01m;
+-
+-        foreach (var item in orderItems)
+-        {
+-            var category = products[item.ProductId].Category;
+-
+-            if (categoryCounts[category] > 50)
+-                discount += item.LineTotal * 0.005m;
+-        }
+-
+-        // 8. Apply coupon
+-        var coupon = request.coupon?.Trim().ToUpperInvariant() ?? "";
++        // 7-8. Calculate discounts (tier, order value, category, coupon).
++        // Strategies run in DI registration order; the 40% cap is applied here
++        // so no strategy can bypass it.
++        var discountContext = new DiscountContext(
++            customer,
++            orderItems,
++            products,
++            categoryCounts,
++            subTotal,
++            request.coupon);
+ 
+-        if (coupon == "SAVE10")
+-        {
+-            discount += subTotal * 0.10m;
+-        }
+-        else if (coupon == "FLAT50")
+-        {
+-            discount += 50m;
+-        }
+-        else if (coupon.StartsWith("VIP"))
+-        {
+-            if (!int.TryParse(coupon.Substring(3), out var percentage)
+-                || percentage < 0 || percentage > 100)
+-            {
+-                throw ValidationError(
+-                    "coupon", "Invalid VIP coupon.");
+-            }
++        decimal discount = 0m;
+ 
+-            discount += subTotal * percentage / 100m;
+-        }
++        foreach (var strategy in _discountStrategies)
++            discount += strategy.Calculate(discountContext);
+ 
+         discount = Math.Min(discount, subTotal * 0.40m);
+ 

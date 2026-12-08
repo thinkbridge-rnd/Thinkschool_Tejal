@@ -1,0 +1,6 @@
+@OrderRefactoring_HostAddress = http://localhost:5177
+
+GET {{OrderRefactoring_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

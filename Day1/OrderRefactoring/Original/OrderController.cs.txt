@@ -1,0 +1,364 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+
+namespace OrderRefactoring.Original
+{
+    public class Customer
+    {
+        public int Id { get; set; } public string Name { get; set; } public string Email { get; set; }
+        public string Tier { get; set; } public bool IsBlocked { get; set; } public decimal CreditLimit { get; set; }
+        public decimal OutstandingBalance { get; set; }
+    }
+
+    public class Product
+    {
+        public int Id { get; set; } public string Name { get; set; } public string Category { get; set; }
+        public decimal Price { get; set; } public int Stock { get; set; } public bool IsActive { get; set; }
+    }
+
+    public class Order
+    {
+        public int Id { get; set; } public int CustomerId { get; set; } public DateTime OrderDate { get; set; }
+        public decimal SubTotal { get; set; } public decimal Discount { get; set; } public decimal Tax { get; set; }
+        public decimal Shipping { get; set; } public decimal Total { get; set; } public string Status { get; set; }
+        public string Address { get; set; }
+    }
+
+    public class OrderItem
+    {
+        public int Id { get; set; } public int OrderId { get; set; } public int ProductId { get; set; }
+        public int Qty { get; set; } public decimal UnitPrice { get; set; } public decimal LineTotal { get; set; }
+    }
+
+    public class ShopContext : DbContext
+    {
+        public ShopContext(DbContextOptions<ShopContext> options) : base(options) { }
+        public DbSet<Customer> Customers { get; set; }
+        public DbSet<Product> Products { get; set; }
+        public DbSet<Order> Orders { get; set; }
+        public DbSet<OrderItem> OrderItems { get; set; }
+    }
+
+    public class ItemReq
+    {
+        public int pid { get; set; } public int q { get; set; }
+    }
+
+    public class CreateOrderRequest
+    {
+        public int custId { get; set; } public List<ItemReq> items { get; set; } public string coupon { get; set; }
+        public string addr { get; set; }
+    }
+
+    [ApiController]
+    [Route("api/orders")]
+    public class OrderController : ControllerBase
+    {
+        private readonly ShopContext db;
+
+        public OrderController(ShopContext context)
+        {
+            db = context;
+        }
+
+        [HttpPost]
+        public async Task<object> Post([FromBody] CreateOrderRequest r)
+        {
+            string tmp = "";
+            decimal t = 0;
+            decimal d1 = 0;
+            decimal d2 = 0;
+            bool flag = false;
+            string err = "unknown error";
+            var lst = new List<OrderItem>();
+
+            if (r != null)
+            {
+                if (r.custId > 0)
+                {
+                    if (r.items != null)
+                    {
+                        if (r.items.Count > 0)
+                        {
+                            var c = db.Customers.FirstOrDefault(x => x.Id == r.custId);
+                            tmp = "Processing order for " + c.Name;
+
+                            if (c != null)
+                            {
+                                if (c.IsBlocked == false)
+                                {
+                                    if (!string.IsNullOrEmpty(r.addr))
+                                    {
+                                        if (r.addr.Length > 3)
+                                        {
+                                            try
+                                            {
+                                                var allCust = db.Customers.ToList();
+                                                var cnt = allCust.Count(z => z.Email == c.Email);
+                                                if (cnt > 1)
+                                                {
+                                                    flag = true;
+                                                }
+                                            }
+                                            catch { }
+
+                                            for (int i = 0; i < r.items.Count; i++)
+                                            {
+                                                var it = r.items[i];
+                                                if (it.q <= 0)
+                                                {
+                                                    Response.StatusCode = 400;
+                                                    return new { error = "bad qty for product " + it.pid };
+                                                }
+                                                if (it.q > 100)
+                                                {
+                                                    Response.StatusCode = 400;
+                                                    return new { error = "qty too big for product " + it.pid };
+                                                }
+
+                                                var p = db.Products.FirstOrDefault(x => x.Id == it.pid);
+                                                if (p == null)
+                                                {
+                                                    Response.StatusCode = 400;
+                                                    return new { error = "product " + it.pid + " missing" };
+                                                }
+                                                if (p.IsActive == false)
+                                                {
+                                                    Response.StatusCode = 400;
+                                                    return new { error = "product " + p.Name + " inactive" };
+                                                }
+                                                if (p.Stock < it.q)
+                                                {
+                                                    Response.StatusCode = 400;
+                                                    return new { error = "not enough stock for " + p.Name };
+                                                }
+
+                                                var everything = db.Products.ToList();
+                                                int sameCat = 0;
+                                                foreach (var pp in everything)
+                                                {
+                                                    if (pp.Category == p.Category)
+                                                    {
+                                                        sameCat++;
+                                                    }
+                                                }
+                                                if (sameCat > 50)
+                                                {
+                                                    d2 = d2 + 0.5m;
+                                                }
+
+                                                var oi = new OrderItem();
+                                                oi.ProductId = p.Id;
+                                                oi.Qty = it.q;
+                                                oi.UnitPrice = p.Price;
+                                                oi.LineTotal = p.Price * it.q;
+                                                lst.Add(oi);
+                                            }
+
+                                            for (int i = 1; i < lst.Count; i++)
+                                            {
+                                                t = t + lst[i].LineTotal;
+                                            }
+
+                                            foreach (var oi2 in lst)
+                                            {
+                                                var p2 = db.Products.FirstOrDefault(x => x.Id == oi2.ProductId);
+                                                if (p2.Stock < oi2.Qty)
+                                                {
+                                                    Response.StatusCode = 400;
+                                                    return new { error = "not enough stock for " + p2.Name };
+                                                }
+                                                if (p2.IsActive == false)
+                                                {
+                                                    Response.StatusCode = 400;
+                                                    return new { error = "product " + p2.Name + " inactive" };
+                                                }
+                                            }
+
+                                            if (c.Tier == "GOLD")
+                                            {
+                                                d1 = t * 0.1m;
+                                            }
+                                            else
+                                            {
+                                                if (c.Tier == "SILVER")
+                                                {
+                                                    d1 = t * 0.05m;
+                                                }
+                                                else
+                                                {
+                                                    if (c.Tier == "BRONZE")
+                                                    {
+                                                        d1 = t * 0.02m;
+                                                    }
+                                                }
+                                            }
+
+                                            if (t > 1000)
+                                            {
+                                                d1 = d1 + t * 0.03m;
+                                            }
+                                            else
+                                            {
+                                                if (t > 500)
+                                                {
+                                                    d1 = d1 + t * 0.01m;
+                                                }
+                                            }
+
+                                            if (!string.IsNullOrEmpty(r.coupon))
+                                            {
+                                                try
+                                                {
+                                                    if (r.coupon == "SAVE10")
+                                                    {
+                                                        d2 = d2 + t * 0.1m;
+                                                    }
+                                                    else if (r.coupon == "FLAT50")
+                                                    {
+                                                        d2 = d2 + 50;
+                                                    }
+                                                    else if (r.coupon.StartsWith("VIP"))
+                                                    {
+                                                        int pct = int.Parse(r.coupon.Substring(3));
+                                                        d2 = d2 + t * pct / 100;
+                                                    }
+                                                }
+                                                catch { }
+                                            }
+
+                                            decimal totalDiscount = d1 + d2;
+                                            if (totalDiscount > t * 0.4m)
+                                            {
+                                                totalDiscount = t * 0.4m;
+                                            }
+
+                                            decimal afterDisc = t - totalDiscount;
+                                            decimal tax = afterDisc * 0.18m;
+                                            decimal ship = 0;
+                                            if (afterDisc < 750)
+                                            {
+                                                ship = 12.5m;
+                                            }
+                                            if (r.addr.ToLower().Contains("remote"))
+                                            {
+                                                ship = ship + 30;
+                                            }
+                                            decimal grand = afterDisc + tax + ship;
+
+                                            var ordersOfCust = db.Orders.ToList().Where(x => x.CustomerId == c.Id).ToList();
+                                            decimal unpaid = 0;
+                                            foreach (var oo in ordersOfCust)
+                                            {
+                                                if (oo.Status == "PENDING")
+                                                {
+                                                    unpaid = unpaid + oo.Total;
+                                                }
+                                            }
+
+                                            if (c.OutstandingBalance + unpaid + grand > c.CreditLimit)
+                                            {
+                                                Response.StatusCode = 400;
+                                                return new { error = "credit limit exceeded", limit = c.CreditLimit };
+                                            }
+
+                                            var ord = new Order();
+                                            ord.CustomerId = c.Id;
+                                            ord.OrderDate = DateTime.Now;
+                                            ord.SubTotal = t;
+                                            ord.Discount = totalDiscount;
+                                            ord.Tax = tax;
+                                            ord.Shipping = ship;
+                                            ord.Total = grand;
+                                            ord.Status = flag ? "REVIEW" : "PENDING";
+                                            ord.Address = r.addr;
+                                            db.Orders.Add(ord);
+                                            db.SaveChanges();
+
+                                            foreach (var oi3 in lst)
+                                            {
+                                                oi3.OrderId = ord.Id;
+                                                db.OrderItems.Add(oi3);
+                                                db.SaveChanges();
+
+                                                try
+                                                {
+                                                    var p3 = db.Products.FirstOrDefault(x => x.Id == oi3.ProductId);
+                                                    p3.Stock = p3.Stock - oi3.Qty;
+                                                    db.SaveChanges();
+                                                }
+                                                catch { }
+                                            }
+
+                                            c.OutstandingBalance = c.OutstandingBalance + grand;
+                                            db.SaveChanges();
+
+                                            try
+                                            {
+                                                db.Database.ExecuteSqlRaw(
+                                                    "INSERT INTO AuditLog (Msg, At) VALUES ('" + tmp + "', GETDATE())");
+                                            }
+                                            catch { }
+
+                                            await Task.Delay(1);
+
+                                            Response.StatusCode = 201;
+                                            return new
+                                            {
+                                                id = ord.Id,
+                                                status = ord.Status,
+                                                total = grand,
+                                                discount = totalDiscount,
+                                                items = lst.Count,
+                                                message = tmp
+                                            };
+                                        }
+                                        err = "address too short";
+                                    }
+                                    else
+                                    {
+                                        err = "address required";
+                                    }
+                                }
+                                else
+                                {
+                                    Response.StatusCode = 403;
+                                    return new { error = "customer blocked" };
+                                }
+                            }
+                            else
+                            {
+                                Response.StatusCode = 404;
+                                return new { error = "customer not found" };
+                            }
+                        }
+                        else
+                        {
+                            err = "no items";
+                        }
+                    }
+                    else
+                    {
+                        err = "items null";
+                    }
+                }
+                else
+                {
+                    err = "bad customer id";
+                }
+            }
+            else
+            {
+                err = "empty request";
+            }
+
+            Response.StatusCode = 400;
+            return new { error = err };
+        }
+    }
+}
