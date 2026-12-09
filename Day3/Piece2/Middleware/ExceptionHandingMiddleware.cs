@@ -81,11 +81,12 @@ public class ExceptionHandlingMiddleware : IMiddleware
             problem.Extensions["traceId"] =
                 context.TraceIdentifier;
 
-            context.Response.ContentType =
-                "application/problem+json";
-
+            // Pass the content type to WriteAsJsonAsync: setting Response.ContentType
+            // beforehand is overwritten with "application/json" by the serializer.
             await context.Response.WriteAsJsonAsync(
                 problem,
+                options: null,
+                contentType: "application/problem+json",
                 cancellationToken: context.RequestAborted);
         }
     }
