@@ -7,7 +7,8 @@ using Quotes.Tests.Integration.Infrastructure;
 
 namespace Quotes.Tests.Integration;
 
-public class QuoteEndpointsTests
+[Collection(SqlServerCollection.Name)]
+public class QuoteEndpointsTests(SqlServerContainerFixture sqlServer)
 {
     // ---------- GET /api/quotes ----------
 
@@ -15,7 +16,7 @@ public class QuoteEndpointsTests
     public async Task GetQuotes_EmptyDatabase_ReturnsEmptyFirstPage()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
 
         // Act
@@ -32,7 +33,7 @@ public class QuoteEndpointsTests
     public async Task GetQuotes_SecondPageOfThreeQuotes_ReturnsRemainingQuoteAndTotals()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -54,7 +55,7 @@ public class QuoteEndpointsTests
     public async Task GetQuotes_InvalidPageAndSize_ReturnsValidationProblemDetails()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
 
         // Act
@@ -75,7 +76,7 @@ public class QuoteEndpointsTests
     public async Task GetQuoteById_ExistingQuote_ReturnsItWithoutAuthentication()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var created = await client.CreateQuoteAsync(
@@ -95,7 +96,7 @@ public class QuoteEndpointsTests
     public async Task GetQuoteById_UnknownId_Returns404()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
 
         // Act
@@ -111,7 +112,7 @@ public class QuoteEndpointsTests
     public async Task CreateQuote_CreatorWithWritePermission_Returns201AndPersistsTrimmedQuoteWithCreator()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -136,7 +137,7 @@ public class QuoteEndpointsTests
     public async Task CreateQuote_ReaderWithoutWritePermission_Returns403AndSavesNothing()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Reader)).AccessToken;
@@ -159,7 +160,7 @@ public class QuoteEndpointsTests
         string? author, string? text, int generatedLength, string field, string message)
     {
         // Arrange (generatedLength > 0 replaces the null field with a value of that length)
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -185,7 +186,7 @@ public class QuoteEndpointsTests
     public async Task UpdateQuote_OwnerWithValidBody_Returns200AndPersistsChange()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -205,7 +206,7 @@ public class QuoteEndpointsTests
     public async Task UpdateQuote_CreatorOnAdminsQuote_Returns403AndKeepsOriginal()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var adminQuote = await client.CreateQuoteAsync(
@@ -226,7 +227,7 @@ public class QuoteEndpointsTests
     public async Task UpdateQuote_InvalidBody_Returns400ValidationProblemDetailsAndKeepsOriginal()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -248,7 +249,7 @@ public class QuoteEndpointsTests
     public async Task UpdateQuote_UnknownId_Returns404()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -267,7 +268,7 @@ public class QuoteEndpointsTests
     public async Task DeleteQuote_Owner_Returns204ThenQuoteIsGoneButRowIsSoftDeleted()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -289,7 +290,7 @@ public class QuoteEndpointsTests
     public async Task DeleteQuote_AdminOnCreatorsQuote_Returns204()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var creatorQuote = await client.CreateQuoteAsync((await client.LoginAsync(Accounts.Creator)).AccessToken);
@@ -309,7 +310,7 @@ public class QuoteEndpointsTests
         string? email, HttpStatusCode expected)
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var quote = await client.CreateQuoteAsync((await client.LoginAsync(Accounts.Creator)).AccessToken);

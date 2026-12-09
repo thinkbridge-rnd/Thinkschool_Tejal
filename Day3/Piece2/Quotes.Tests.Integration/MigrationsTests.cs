@@ -1,30 +1,34 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Quotes.Tests.Integration.Infrastructure;
 
 namespace Quotes.Tests.Integration;
 
-public class MigrationsTests
+[Collection(SqlServerCollection.Name)]
+public class MigrationsTests(SqlServerContainerFixture sqlServer)
 {
     [Fact]
-    public async Task Startup_FreshInMemoryDatabase_AppliesEveryMigrationAndLeavesNonePending()
+    public async Task Startup_FreshSqlServerDatabase_AppliesEveryMigrationAndLeavesNonePending()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient(); // starts the app, which runs the migrations
 
         // Act
-        var (all, applied, pending, connectionString) = await factory.WithDbAsync(async db => (
+        var (provider, database, all, applied, pending) = await factory.WithDbAsync(async db => (
+            db.Database.ProviderName,
+            db.Database.GetDbConnection().Database,
             db.Database.GetMigrations().ToList(),
             (await db.Database.GetAppliedMigrationsAsync()).ToList(),
-            (await db.Database.GetPendingMigrationsAsync()).ToList(),
-            db.Database.GetConnectionString()));
+            (await db.Database.GetPendingMigrationsAsync()).ToList()));
 
         // Assert
-        connectionString.Should().Be("DataSource=:memory:");
-        all.Should().HaveCount(8).And.Contain("20261209102925_AddQuoteCreatedBy");
+        provider.Should().Be("Microsoft.EntityFrameworkCore.SqlServer");
+        database.Should().Be(factory.DatabaseName);
+        all.Should().ContainSingle().Which.Should().EndWith("_InitialSqlServer");
         applied.Should().Equal(all);
         pending.Should().BeEmpty();
     }
@@ -33,7 +37,7 @@ public class MigrationsTests
     public async Task Startup_MigratedSchema_SupportsEveryTableTheApiUses()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
 
         // Act: the seeder writes Users + UserPermissions; login writes RefreshTokens;
@@ -63,8 +67,8 @@ public class MigrationsTests
     public async Task Factories_CreatedSideBySide_DoNotShareDatabaseState()
     {
         // Arrange
-        await using var first = new QuotesApiFactory();
-        await using var second = new QuotesApiFactory();
+        await using var first = new QuotesApiFactory(sqlServer);
+        await using var second = new QuotesApiFactory(sqlServer);
         using var firstClient = first.CreateClient();
         using var secondClient = second.CreateClient();
         await first.SeedUsersAsync();
@@ -74,7 +78,41 @@ public class MigrationsTests
         var secondUsers = await second.WithDbAsync(db => db.Users.CountAsync());
 
         // Assert
+        first.DatabaseName.Should().NotBe(second.DatabaseName);
         firstUsers.Should().Be(4);
         secondUsers.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Factory_Disposed_DropsItsDatabase()
+    {
+        // Arrange
+        var factory = new QuotesApiFactory(sqlServer);
+        var databaseName = factory.DatabaseName;
+        bool existedWhileRunning;
+        try
+        {
+            using (factory.CreateClient()) { }
+            existedWhileRunning = await DatabaseExistsAsync(databaseName);
+        }
+        finally
+        {
+            // Act (in finally, so the database is dropped even if the arrange step throws)
+            await factory.DisposeAsync();
+        }
+
+        // Assert
+        existedWhileRunning.Should().BeTrue();
+        (await DatabaseExistsAsync(databaseName)).Should().BeFalse();
+    }
+
+    private async Task<bool> DatabaseExistsAsync(string databaseName)
+    {
+        await using var connection = new SqlConnection(sqlServer.ServerConnectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(
+            "SELECT COUNT(*) FROM sys.databases WHERE name = @name", connection);
+        command.Parameters.AddWithValue("@name", databaseName);
+        return (int)(await command.ExecuteScalarAsync())! == 1;
     }
 }

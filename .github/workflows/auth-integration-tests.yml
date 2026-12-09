@@ -2,7 +2,8 @@ name: Authentication integration tests
 
 on:
   push:
-    branches: [main]
+    # The feature branch triggers only the quotes-sqlserver job (see the `if` on `test`).
+    branches: [main, feature/sqlserver-testcontainers]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -13,6 +14,9 @@ permissions:
 jobs:
   test:
     name: ${{ matrix.piece }}
+    # Unchanged behaviour: runs for main pushes, PRs to main and manual runs,
+    # but not for pushes to the SQL Server feature branch.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -78,5 +82,67 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ strategy.job-index }}
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
+
+  # Day3/Piece2 Quotes API: unit tests, then the API integration tests against a real
+  # SQL Server 2022 container (Testcontainers). The SA password is generated at random by
+  # the test fixture at runtime; nothing secret is stored in the repo or in this workflow.
+  quotes-sqlserver:
+    name: Day3/Piece2 Quotes (SQL Server 2022)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      MSSQL_IMAGE: mcr.microsoft.com/mssql/server:2022-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      # Fails the job early, with a clear message, if Docker is not usable on the runner.
+      - name: Check Docker
+        run: docker info --format 'Docker {{.ServerVersion}} ({{.OperatingSystem}})'
+
+      # Pulled up front so image download time is not counted against the first test.
+      - name: Pull SQL Server 2022 image
+        run: docker pull "$MSSQL_IMAGE"
+
+      - name: Restore
+        run: |
+          dotnet restore Day3/Piece2/Quotes.Tests.Unit
+          dotnet restore Day3/Piece2/Quotes.Tests.Integration
+
+      - name: Build
+        run: |
+          dotnet build Day3/Piece2/Quotes.Tests.Unit --no-restore -c Release
+          dotnet build Day3/Piece2/Quotes.Tests.Integration --no-restore -c Release
+
+      - name: Unit tests
+        run: >
+          dotnet test Day3/Piece2/Quotes.Tests.Unit --no-build -c Release
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=quotes-unit.trx"
+          --results-directory TestResults/quotes-unit
+
+      # Each test starts the API, which applies the SQL Server migrations to a fresh
+      # database at startup; a failed migration fails the test and therefore the job.
+      - name: Integration tests (SQL Server 2022)
+        run: >
+          dotnet test Day3/Piece2/Quotes.Tests.Integration --no-build -c Release
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=quotes-integration.trx"
+          --results-directory TestResults/quotes-integration
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-quotes-sqlserver
           path: TestResults/**/*.trx
           if-no-files-found: warn

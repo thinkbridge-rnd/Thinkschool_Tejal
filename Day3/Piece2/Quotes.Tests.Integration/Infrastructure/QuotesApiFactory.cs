@@ -2,25 +2,34 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.Sqlite;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Piece2.Data;
+using Piece2.Migrations.SqlServer;
 using Piece2.Services;
 
 namespace Quotes.Tests.Integration.Infrastructure;
 
-// One factory per test: its own app host, its own in-memory SQLite database and its own clock.
+// One factory per test: its own app host, its own SQL Server database and its own clock.
 // Only the DbContext and IClock are replaced; every other service and middleware is the real one.
-public sealed class QuotesApiFactory(Action<IServiceCollection>? configureTestServices = null)
+public sealed class QuotesApiFactory(
+    SqlServerContainerFixture sqlServer,
+    Action<IServiceCollection>? configureTestServices = null)
     : WebApplicationFactory<Program>
 {
-    // An in-memory SQLite database lives exactly as long as its connection stays open,
-    // so the factory keeps one connection open for its whole lifetime and closes it on dispose.
-    // Opened when the factory is created, before the app host starts.
-    private readonly SqliteConnection _connection = OpenInMemoryConnection();
+    private int _databaseDropped;
+
+    // A database name no other test uses, inside the shared SQL Server 2022 container.
+    public string DatabaseName { get; } = $"quotes_{Guid.NewGuid():N}";
+
+    // The running container's connection string, pointed at this test's own database.
+    public string ConnectionString => new SqlConnectionStringBuilder(sqlServer.ServerConnectionString)
+    {
+        InitialCatalog = DatabaseName
+    }.ConnectionString;
 
     // Starts at the real current time (to the second): JWT lifetime validation in the
     // JwtBearer handler uses the system clock, so issued tokens must be close to real time.
@@ -42,9 +51,11 @@ public sealed class QuotesApiFactory(Action<IServiceCollection>? configureTestSe
             services.RemoveAll<DbContextOptions<QuotesDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<QuotesDbContext>>();
 
-            // ...and use this factory's in-memory database instead.
-            // Program.cs applies the EF Core migrations to it at startup.
-            services.AddDbContext<QuotesDbContext>(options => options.UseSqlite(_connection));
+            // ...and use this test's SQL Server database with the SQL Server migrations.
+            // Program.cs runs MigrateAsync at startup, which creates the database and applies
+            // every migration before the host accepts its first request.
+            services.AddDbContext<QuotesDbContext>(
+                options => options.UseQuotesSqlServer(ConnectionString));
 
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(Clock);
@@ -69,24 +80,41 @@ public sealed class QuotesApiFactory(Action<IServiceCollection>? configureTestSe
         return await action(scope.ServiceProvider.GetRequiredService<QuotesDbContext>());
     }
 
-    private static SqliteConnection OpenInMemoryConnection()
+    // Drops this test's database so nothing outlives the test. Runs once, and is a no-op
+    // when the host never started (the database was never created).
+    private async Task DropDatabaseAsync()
     {
-        var connection = new SqliteConnection("DataSource=:memory:");
-        connection.Open();
-        return connection;
+        // Exactly once, even if Dispose and DisposeAsync race.
+        if (Interlocked.Exchange(ref _databaseDropped, 1) == 1)
+            return;
+
+        var options = new DbContextOptionsBuilder<QuotesDbContext>();
+        options.UseQuotesSqlServer(ConnectionString);
+
+        await using var db = new QuotesDbContext(options.Options);
+        await db.Database.EnsureDeletedAsync();
     }
 
     protected override void Dispose(bool disposing)
     {
-        base.Dispose(disposing);
-
-        if (disposing)
-            _connection.Dispose();
+        try
+        {
+            base.Dispose(disposing);
+        }
+        finally
+        {
+            // Still drop the database if stopping the host threw.
+            if (disposing)
+                DropDatabaseAsync().GetAwaiter().GetResult();
+        }
     }
 
+    // The drop runs first: the base DisposeAsync ends by calling Dispose(true), which then
+    // finds the database already dropped instead of blocking on it. EnsureDeletedAsync
+    // closes any connection the app still holds (SINGLE_USER WITH ROLLBACK IMMEDIATE).
     public override async ValueTask DisposeAsync()
     {
+        await DropDatabaseAsync();
         await base.DisposeAsync();
-        await _connection.DisposeAsync();
     }
 }

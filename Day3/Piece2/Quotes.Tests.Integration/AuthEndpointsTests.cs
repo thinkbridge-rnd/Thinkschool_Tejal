@@ -7,13 +7,14 @@ using Quotes.Tests.Integration.Infrastructure;
 
 namespace Quotes.Tests.Integration;
 
-public class AuthEndpointsTests
+[Collection(SqlServerCollection.Name)]
+public class AuthEndpointsTests(SqlServerContainerFixture sqlServer)
 {
     [Fact]
     public async Task Login_ValidCredentials_ReturnsTokensStampedByFakeClock()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var now = factory.Clock.UtcNow;
@@ -44,7 +45,7 @@ public class AuthEndpointsTests
     public async Task Login_WrongPasswordOrUnknownUser_Returns401(string email, string password)
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
 
@@ -62,7 +63,7 @@ public class AuthEndpointsTests
     public async Task Login_MissingEmailOrPassword_Returns400(string email, string password)
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
 
         // Act
@@ -77,7 +78,7 @@ public class AuthEndpointsTests
     public async Task Refresh_ValidToken_RotatesTokensAndNewAccessTokenIsAccepted()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var login = await client.LoginAsync(Accounts.Creator);
@@ -103,7 +104,7 @@ public class AuthEndpointsTests
         int secondsFromExpiry, HttpStatusCode expected)
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var login = await client.LoginAsync(Accounts.Creator);
@@ -121,7 +122,7 @@ public class AuthEndpointsTests
     public async Task Refresh_ReusedRotatedToken_Returns401AndRevokesWholeFamilyAtClockTime()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var login = await client.LoginAsync(Accounts.Creator);
@@ -146,7 +147,7 @@ public class AuthEndpointsTests
     public async Task Logout_ValidRefreshToken_Returns204AndTokenCanNoLongerRefresh()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var login = await client.LoginAsync(Accounts.Reader);
@@ -168,7 +169,7 @@ public class AuthEndpointsTests
     public async Task Logout_MissingRefreshToken_Returns400()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
 
         // Act
@@ -183,7 +184,7 @@ public class AuthEndpointsTests
     public async Task ProtectedEndpoint_AccessTokenIssuedWhileClockWasAnHourBehind_Returns401AsExpired()
     {
         // Arrange: the fake clock makes the app issue a token that expired 45 minutes ago.
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var realNow = factory.Clock.UtcNow;
@@ -210,7 +211,7 @@ public class AuthEndpointsTests
     public async Task ProtectedEndpoint_MissingOrMalformedToken_Returns401(string? accessToken)
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
 
         // Act

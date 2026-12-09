@@ -13,7 +13,8 @@ namespace Quotes.Tests.Integration;
 
 // Error responses written by ExceptionHandlingMiddleware: status code, Content-Type and ProblemDetails body.
 // The handled 400/404/409 domain errors are also checked in CollectionEndpointsTests.
-public class ExceptionHandlingMiddlewareTests
+[Collection(SqlServerCollection.Name)]
+public class ExceptionHandlingMiddlewareTests(SqlServerContainerFixture sqlServer)
 {
     [Theory]
     [InlineData("/api/quotes")]
@@ -21,7 +22,7 @@ public class ExceptionHandlingMiddlewareTests
     public async Task UnexpectedException_Returns500ProblemJsonWithoutLeakingExceptionDetails(string url)
     {
         // Arrange: the quote repository fails with an unexpected exception.
-        await using var factory = new QuotesApiFactory(services =>
+        await using var factory = new QuotesApiFactory(sqlServer, services =>
         {
             services.RemoveAll<IQuoteRepositories>();
             services.AddScoped<IQuoteRepositories, FailingQuoteRepository>();
@@ -52,7 +53,7 @@ public class ExceptionHandlingMiddlewareTests
     public async Task AddItem_CollectionAlreadyHasFiftyItems_Returns409ProblemJson()
     {
         // Arrange: a collection at the 50-item limit, and a real quote to add as the 51st.
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
