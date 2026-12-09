@@ -1,15 +1,23 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 using Piece2.Authorization;
 using Piece2.Data;
 using Piece2.Models;
@@ -18,7 +26,9 @@ namespace Tests.Integration;
 
 // Exercises the real policies and handlers registered in Program.cs.
 // Internal callers use real tokens from /api/auth/login, validated by the Smart/Internal schemes.
-// Entra callers use hand-built claims with the Entra issuer (real Entra tokens need Azure).
+// Entra callers use hand-built claims with the Entra issuer, plus end-to-end HTTP tests with
+// Entra-shaped tokens signed by a test RSA key that replaces the tenant's published keys
+// (so no Azure tenant or network access is needed).
 public sealed class QuoteAuthorizationTests : IAsyncLifetime
 {
     private const string Password = "Test@12345";
@@ -26,6 +36,11 @@ public sealed class QuoteAuthorizationTests : IAsyncLifetime
     private const string EntraIssuer = $"https://login.microsoftonline.com/{TenantId}/v2.0";
     private const string EntraIssuerV1 = $"https://sts.windows.net/{TenantId}/";
     private const string EntraOid = "aaaaaaaa-0000-0000-0000-000000000001";
+    private const string EntraClientId = "test-client-id";
+
+    // Stands in for the tenant's signing key; the private half never leaves this process.
+    private readonly RsaSecurityKey _entraSigningKey =
+        new(RSA.Create(2048)) { KeyId = "test-entra-key" };
 
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"piece2-authz-{Guid.NewGuid():N}.db");
@@ -45,7 +60,18 @@ public sealed class QuoteAuthorizationTests : IAsyncLifetime
             b.UseSetting("ConnectionStrings:Quotes", $"Data Source={_dbPath}");
             // Placeholder Entra config so Program.cs computes the Entra issuers.
             b.UseSetting("AzureAd:TenantId", TenantId);
-            b.UseSetting("AzureAd:ClientId", "test-client-id");
+            b.UseSetting("AzureAd:ClientId", EntraClientId);
+
+            // Serve the test signing key instead of fetching the tenant's OpenID metadata.
+            b.ConfigureTestServices(services =>
+                services.PostConfigure<JwtBearerOptions>("Entra", options =>
+                {
+                    var metadata = new OpenIdConnectConfiguration();
+                    metadata.SigningKeys.Add(_entraSigningKey);
+                    options.Configuration = metadata;
+                    options.ConfigurationManager =
+                        new StaticConfigurationManager<OpenIdConnectConfiguration>(metadata);
+                }));
         });
 
         _client = _factory.CreateClient();
@@ -164,6 +190,57 @@ public sealed class QuoteAuthorizationTests : IAsyncLifetime
         (await CanModify(user, QuoteBy("internal:x"))).Should().BeFalse();
     }
 
+    // ---------- Entra JWT: signed tokens through the HTTP pipeline ----------
+
+    [Theory]
+    [InlineData(EntraIssuer)]
+    [InlineData(EntraIssuerV1)]
+    public async Task EntraAccessToken_WithWriteRole_CreatesQuoteOwnedByOid(string issuer)
+    {
+        var token = EntraToken(issuer: issuer, roles: [Permissions.QuotesWrite]);
+
+        var response = await PostQuote(token);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var id = (await response.Content.ReadFromJsonAsync<CreatedQuote>())!.Id;
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QuotesDbContext>();
+        (await db.Quotes.AsNoTracking().SingleAsync(q => q.Id == id))
+            .CreatedBy.Should().Be($"entra:{EntraOid}");
+    }
+
+    [Fact]
+    public async Task EntraAccessToken_WithoutWriteRole_Returns403()
+    {
+        (await PostQuote(EntraToken(roles: []))).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("no-scp")]          // e.g. an ID token or app-only token
+    [InlineData("wrong-audience")]
+    [InlineData("untrusted-key")]
+    public async Task EntraToken_Invalid_Returns401(string defect)
+    {
+        var now = DateTime.UtcNow;
+        var token = defect switch
+        {
+            // Beyond the Entra scheme's default 5-minute clock skew.
+            "expired" => EntraToken(roles: [Permissions.QuotesWrite],
+                notBefore: now.AddMinutes(-30), expires: now.AddMinutes(-10)),
+            "no-scp" => EntraToken(roles: [Permissions.QuotesWrite], scope: null),
+            "wrong-audience" => EntraToken(roles: [Permissions.QuotesWrite],
+                audience: "some-other-api"),
+            "untrusted-key" => EntraToken(roles: [Permissions.QuotesWrite],
+                signingKey: new RsaSecurityKey(RSA.Create(2048)) { KeyId = "test-entra-key" }),
+            _ => throw new ArgumentOutOfRangeException(nameof(defect))
+        };
+
+        (await PostQuote(token)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     // ---------- Claims from the wrong issuer are ignored ----------
 
     [Fact]
@@ -264,6 +341,43 @@ public sealed class QuoteAuthorizationTests : IAsyncLifetime
         result.Succeeded.Should().BeTrue();
         return result.Principal!;
     }
+
+    private async Task<HttpResponseMessage> PostQuote(string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/quotes")
+        {
+            Content = JsonContent.Create(new { author = "Entra author", text = "Entra text" })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await _client.SendAsync(request);
+    }
+
+    // An Entra-shaped delegated access token (oid, scp, roles), signed with the test key.
+    private string EntraToken(
+        string[] roles,
+        string issuer = EntraIssuer,
+        string audience = EntraClientId,
+        string? scope = "access_as_user",
+        DateTime? notBefore = null,
+        DateTime? expires = null,
+        SecurityKey? signingKey = null)
+    {
+        var claims = new List<Claim> { new("oid", EntraOid), new("tid", TenantId) };
+        if (scope is not null)
+            claims.Add(new Claim("scp", scope));
+        claims.AddRange(roles.Select(role => new Claim("roles", role)));
+
+        return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
+            issuer: issuer,
+            audience: audience,
+            claims: claims,
+            notBefore: notBefore ?? DateTime.UtcNow.AddMinutes(-1),
+            expires: expires ?? DateTime.UtcNow.AddMinutes(10),
+            signingCredentials: new SigningCredentials(
+                signingKey ?? _entraSigningKey, SecurityAlgorithms.RsaSha256)));
+    }
+
+    private sealed record CreatedQuote(Guid Id);
 
     private sealed record TokenResponse(
         [property: JsonPropertyName("access_token")] string AccessToken);

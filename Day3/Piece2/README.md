@@ -361,8 +361,12 @@ A user cannot bypass ownership checks simply by knowing another quote's ID.
 | POST | Create a quote | `quotes.write` |
 | PUT | Update a quote | `quotes.write` + ownership or admin check |
 | DELETE | Delete a quote | `quotes.write` + ownership or admin check |
+| POST | Create a collection | `quotes.write` |
+| GET | Retrieve a collection | Public |
+| POST | Add a quote to a collection | `quotes.write` |
+| DELETE | Remove a quote from a collection | `quotes.write` |
 
-Refer to `QuoteEndpoints.cs` and `QuotesApi.http` for the exact routes and request formats.
+Refer to `QuoteEndpoints.cs`, `CollectionEndpoints.cs` and `QuotesApi.http` for the exact routes and request formats.
 
 ### Expected Responses
 

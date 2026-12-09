@@ -24,6 +24,11 @@ var builder = WebApplication.CreateBuilder();
 builder.WebHost.UseUrls("http://127.0.0.1:0");
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddTransient<ExceptionHandlingMiddleware>();
+// Collection mutations require quotes.write; authorization is not under test here,
+// so the policy allows every caller.
+builder.Services.AddAuthorization(options =>
+    options.AddPolicy(Piece2.Authorization.Policies.QuotesWrite,
+        policy => policy.RequireAssertion(_ => true)));
 
 AssertLifetime<IClock>(builder.Services, ServiceLifetime.Singleton);
 AssertLifetime<Piece2.Data.QuotesDbContext>(
@@ -43,6 +48,7 @@ builder.Services.Replace(
 
 await using var app = builder.Build();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseAuthorization();
 app.MapCollectionEndpoints();
 await app.StartAsync();
 

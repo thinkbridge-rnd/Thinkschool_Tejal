@@ -1,3 +1,4 @@
+using Piece2.Authorization;
 using Piece2.Models;
 using Piece2.Repositories;
 using Piece2.Services;
@@ -27,7 +28,8 @@ public static class CollectionEndpoints
         .WithSummary("Create a collection")
         .WithDescription("Creates a collection owned by the supplied owner.")
         .Produces<CollectionResponse>(StatusCodes.Status201Created)
-        .ProducesProblem(StatusCodes.Status400BadRequest);
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .RequireAuthorization(Policies.QuotesWrite);
 
         group.MapGet("/{id:guid}", async (
             Guid id,
@@ -76,7 +78,8 @@ public static class CollectionEndpoints
         .WithDescription("Adds an existing quote through the collection aggregate.")
         .Produces(StatusCodes.Status204NoContent)
         .Produces(StatusCodes.Status404NotFound)
-        .ProducesProblem(StatusCodes.Status409Conflict);
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .RequireAuthorization(Policies.QuotesWrite);
 
         group.MapDelete("/{id:guid}/items/{quoteId:guid}", async (
             Guid id,
@@ -98,7 +101,8 @@ public static class CollectionEndpoints
         .WithSummary("Remove a quote from a collection")
         .WithDescription("Removes a quote through the collection aggregate.")
         .Produces(StatusCodes.Status204NoContent)
-        .Produces(StatusCodes.Status404NotFound);
+        .Produces(StatusCodes.Status404NotFound)
+        .RequireAuthorization(Policies.QuotesWrite);
 
         return app;
     }

@@ -34,9 +34,12 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
     private string _otherCreatorToken = null!;
     private string _adminToken = null!;
 
+    // The per-run signing key, kept so tests can mint otherwise-valid tokens (e.g. expired ones).
+    private readonly byte[] _signingKey = RandomNumberGenerator.GetBytes(32);
+
     public async Task InitializeAsync()
     {
-        var secretKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var secretKey = Convert.ToBase64String(_signingKey);
 
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
@@ -400,7 +403,92 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
             .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    [Fact]
+    public async Task ExpiredInternalToken_WithWritePermission_Returns401()
+    {
+        // Same key, issuer, audience, subject and permission; only the lifetime differs.
+        var subject = (await OwnerKey(Creator))["internal:".Length..];
+        var now = DateTime.UtcNow;
+
+        var expired = InternalToken(subject, "quotes.write",
+            notBefore: now.AddMinutes(-20), expires: now.AddMinutes(-5));
+        var valid = InternalToken(subject, "quotes.write",
+            notBefore: now.AddMinutes(-1), expires: now.AddMinutes(5));
+
+        (await Send(HttpMethod.Post, "/api/quotes", expired, NewQuoteBody()))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // Control: the identical but unexpired token is accepted, so the 401 is due to expiry alone.
+        (await Send(HttpMethod.Post, "/api/quotes", valid, NewQuoteBody()))
+            .StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    // ---------- collections: every mutation requires quotes.write ----------
+
+    public static TheoryData<string, string> CollectionMutations => new()
+    {
+        { "POST", "/api/collections" },
+        { "POST", $"/api/collections/{Guid.NewGuid()}/items" },
+        { "DELETE", $"/api/collections/{Guid.NewGuid()}/items/{Guid.NewGuid()}" }
+    };
+
+    [Theory]
+    [MemberData(nameof(CollectionMutations))]
+    public async Task CollectionMutation_Anonymous_Returns401(string method, string url)
+    {
+        (await Send(new HttpMethod(method), url, null, CollectionBody(method, url)))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [MemberData(nameof(CollectionMutations))]
+    public async Task CollectionMutation_Reader_Returns403(string method, string url)
+    {
+        (await Send(new HttpMethod(method), url, _readerToken, CollectionBody(method, url)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task CollectionMutations_Writer_Succeed()
+    {
+        var create = await Send(HttpMethod.Post, "/api/collections", _creatorToken,
+            new { name = "Favourites", ownerId = Guid.NewGuid() });
+        create.StatusCode.Should().Be(HttpStatusCode.Created);
+        var collectionId = (await create.Content.ReadFromJsonAsync<CollectionDto>())!.Id;
+
+        var quoteId = await CreateQuote(_creatorToken);
+
+        (await Send(HttpMethod.Post, $"/api/collections/{collectionId}/items", _creatorToken,
+                new { quoteId }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Send(HttpMethod.Delete, $"/api/collections/{collectionId}/items/{quoteId}",
+                _creatorToken))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
     // ---------- helpers ----------
+
+    private static object? CollectionBody(string method, string url) =>
+        method != "POST" ? null
+        : url.EndsWith("/items") ? new { quoteId = Guid.NewGuid() }
+        : new { name = "Collection", ownerId = Guid.NewGuid() };
+
+    // An Internal token signed with the app's real test key.
+    private string InternalToken(string subject, string scope, DateTime notBefore, DateTime expires) =>
+        new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().WriteToken(
+            new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(
+                issuer: "Piece2",
+                audience: "QuotesApi",
+                claims:
+                [
+                    new System.Security.Claims.Claim("sub", subject),
+                    new System.Security.Claims.Claim("scope", scope)
+                ],
+                notBefore: notBefore,
+                expires: expires,
+                signingCredentials: new Microsoft.IdentityModel.Tokens.SigningCredentials(
+                    new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(_signingKey),
+                    Microsoft.IdentityModel.Tokens.SecurityAlgorithms.HmacSha256)));
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -489,6 +577,8 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
     private sealed record QuoteDto(Guid Id, string Author, string Text);
 
     private sealed record QuotePage(List<QuoteDto> Items);
+
+    private sealed record CollectionDto(Guid Id);
 
     private sealed record TokenResponse(
         [property: JsonPropertyName("access_token")] string AccessToken);
