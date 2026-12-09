@@ -23,6 +23,7 @@ public static class InfrastructureExtensions
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddSingleton<IRefreshTokenService, RefreshTokenService>();
+        services.AddSingleton<RefreshTokenRotation>();
         return services;
     }
 
