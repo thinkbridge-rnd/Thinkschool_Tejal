@@ -5,6 +5,7 @@ using Piece2.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Piece2.Authorization;
+using Piece2.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using Piece2.Endpoints;
 using Piece2.Extensions;
@@ -42,8 +43,14 @@ if (builder.Environment.IsDevelopment())
 
 builder.Services.AddTransient<ExceptionHandlingMiddleware>();
 
+// JwtBearer is configured before the container is built, so bind the same JwtOptions
+// directly; services receive it through IOptions<JwtOptions> (see AddInfrastructure).
+var jwtOptions = builder.Configuration
+    .GetSection(JwtOptions.SectionName)
+    .Get<JwtOptions>() ?? new JwtOptions();
+
 // Validate JWT secret key.
-var secretKey = builder.Configuration["Jwt:SecretKey"];
+var secretKey = jwtOptions.SecretKey;
 
 if (string.IsNullOrWhiteSpace(secretKey))
 {
@@ -164,10 +171,10 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(keyBytes),
 
             ValidateIssuer = true,
-            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidIssuer = jwtOptions.Issuer,
 
             ValidateAudience = true,
-            ValidAudience = builder.Configuration["Jwt:Audience"],
+            ValidAudience = jwtOptions.Audience,
 
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero
@@ -248,8 +255,9 @@ builder.Services.AddAuthorization(options =>
 
 // Knows which issuer each trusted claim must come from (Internal: Jwt:Issuer, Entra: entraIssuers).
 builder.Services.AddSingleton(new CallerIdentity(
-    builder.Configuration["Jwt:Issuer"]
-        ?? throw new InvalidOperationException("JWT issuer is missing."),
+    string.IsNullOrWhiteSpace(jwtOptions.Issuer)
+        ? throw new InvalidOperationException("JWT issuer is missing.")
+        : jwtOptions.Issuer,
     entraIssuers));
 
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();

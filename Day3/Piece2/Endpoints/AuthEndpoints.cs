@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Piece2.Configuration;
 using Piece2.Data;
 using Piece2.Services;
 using Piece2.Models;
@@ -17,7 +19,7 @@ public static class AuthEndpoints
             LoginRequest request,
             QuotesDbContext db,
             IJwtTokenService tokenService,
-            IConfiguration configuration,
+            IOptions<JwtOptions> jwtOptions,
             CancellationToken ct,
             IRefreshTokenService refreshTokenService,
             IClock clock) =>
@@ -62,14 +64,11 @@ public static class AuthEndpoints
 
             await db.SaveChangesAsync(ct);
 
-            var expiryMinutes = configuration.GetValue<int>(
-                "Jwt:AccessTokenExpiryMinutes", 15);
-
             return Results.Ok(new
             {
                 access_token = accessToken.Token,
                 refresh_token = refreshToken,
-                expires_in = expiryMinutes * 60
+                expires_in = (int)jwtOptions.Value.AccessTokenLifetime.TotalSeconds
             });
         })
         .AllowAnonymous();
@@ -81,7 +80,7 @@ public static class AuthEndpoints
             IRefreshTokenService refreshTokenService,
             IJwtTokenService tokenService,
             RefreshTokenRotation rotation,
-            IConfiguration configuration,
+            IOptions<JwtOptions> jwtOptions,
             [FromServices] ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -153,14 +152,11 @@ public static class AuthEndpoints
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
 
-            var expiryMinutes = configuration.GetValue<int>(
-                "Jwt:AccessTokenExpiryMinutes", 15);
-
             return Results.Ok(new
             {
                 access_token = accessToken.Token,
                 refresh_token = newRefreshToken,
-                expires_in = expiryMinutes * 60
+                expires_in = (int)jwtOptions.Value.AccessTokenLifetime.TotalSeconds
             });
         })
         .AllowAnonymous();

@@ -1,6 +1,8 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Piece2.Configuration;
 using Piece2.Models;
 
 namespace Piece2.Services;
@@ -13,14 +15,18 @@ public sealed class JwtTokenService : IJwtTokenService
     private readonly string _audience;
     private readonly TimeSpan _expiry;
 
-    public JwtTokenService(IConfiguration configuration, IClock clock)
+    // IOptions (not IOptionsMonitor): the key must stay the one JwtBearer validates with,
+    // which is fixed at startup, so tokens are never signed with a reloaded key.
+    public JwtTokenService(IOptions<JwtOptions> options, IClock clock)
     {
         _clock = clock;
 
-        var secretKey = configuration["Jwt:SecretKey"]
-            ?? throw new InvalidOperationException("JWT secret key is missing.");
+        var jwt = options.Value;
 
-        var keyBytes = Convert.FromBase64String(secretKey);
+        if (string.IsNullOrWhiteSpace(jwt.SecretKey))
+            throw new InvalidOperationException("JWT secret key is missing.");
+
+        var keyBytes = Convert.FromBase64String(jwt.SecretKey);
 
         if (keyBytes.Length != 32)
         {
@@ -32,14 +38,15 @@ public sealed class JwtTokenService : IJwtTokenService
             new SymmetricSecurityKey(keyBytes),
             SecurityAlgorithms.HmacSha256);
 
-        _issuer = configuration["Jwt:Issuer"]
-            ?? throw new InvalidOperationException("JWT issuer is missing.");
+        _issuer = string.IsNullOrWhiteSpace(jwt.Issuer)
+            ? throw new InvalidOperationException("JWT issuer is missing.")
+            : jwt.Issuer;
 
-        _audience = configuration["Jwt:Audience"]
-            ?? throw new InvalidOperationException("JWT audience is missing.");
+        _audience = string.IsNullOrWhiteSpace(jwt.Audience)
+            ? throw new InvalidOperationException("JWT audience is missing.")
+            : jwt.Audience;
 
-        var expiryMinutes = configuration.GetValue("Jwt:AccessTokenExpiryMinutes", 15);
-        _expiry = TimeSpan.FromMinutes(expiryMinutes);
+        _expiry = jwt.AccessTokenLifetime;
     }
 
     public AccessToken CreateAccessToken(User user)
