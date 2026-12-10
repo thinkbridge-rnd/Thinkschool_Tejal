@@ -24,6 +24,21 @@ builder.Host.UseSerilog((context, configuration) =>
 });
 
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddObservability(builder.Configuration);
+
+// Development-only named client for the diagnostics self-call (see DiagnosticsEndpoints).
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddHttpClient(DiagnosticsEndpoints.HttpClientName, (sp, client) =>
+    {
+        var baseAddress = sp.GetRequiredService<IConfiguration>()[DiagnosticsEndpoints.BaseAddressKey];
+
+        if (Uri.TryCreate(baseAddress, UriKind.Absolute, out var uri))
+        {
+            client.BaseAddress = uri;
+        }
+    });
+}
 
 builder.Services.AddTransient<ExceptionHandlingMiddleware>();
 
@@ -258,6 +273,11 @@ app.UseAuthorization();
 app.MapAuthEndpoints();
 app.MapQuoteEndpoints();
 app.MapCollectionEndpoints();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapDiagnosticsEndpoints();
+}
 
 await app.ApplyMigrationsAsync(app.Lifetime.ApplicationStopping);
 
