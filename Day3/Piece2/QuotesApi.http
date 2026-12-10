@@ -1,0 +1,139 @@
+@Piece2_HostAddress = http://localhost:5103
+
+# Quotes API authorization walkthrough.
+# Run the app in Development (dotnet run --project Piece2.csproj) so the
+# development accounts exist; see Credential.md. Development-only password.
+# Run the requests top to bottom: later requests reuse the tokens and quote IDs
+# returned by earlier ones ({{name.response.body.$.field}}).
+
+@devPassword = Test@12345
+
+### 1. Login as reader (read only)
+# @name loginReader
+POST {{Piece2_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "reader@piece2.local",
+  "password": "{{devPassword}}"
+}
+
+### 2. Login as creator (create; update/delete own quotes)
+# @name loginCreator
+POST {{Piece2_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "creator@piece2.local",
+  "password": "{{devPassword}}"
+}
+
+### 3. Login as admin (create; update/delete any quote)
+# @name loginAdmin
+POST {{Piece2_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@piece2.local",
+  "password": "{{devPassword}}"
+}
+
+@readerToken = {{loginReader.response.body.$.access_token}}
+@creatorToken = {{loginCreator.response.body.$.access_token}}
+@adminToken = {{loginAdmin.response.body.$.access_token}}
+
+### 4. Public: get all quotes (no token needed) -> 200
+GET {{Piece2_HostAddress}}/api/quotes?page=1&size=10
+
+### 5. Anonymous create -> 401 Unauthorized
+POST {{Piece2_HostAddress}}/api/quotes
+Content-Type: application/json
+
+{
+  "author": "Ada Lovelace",
+  "text": "That brain of mine is something more than merely mortal."
+}
+
+### 6. Reader create -> 403 Forbidden (no quotes.write)
+POST {{Piece2_HostAddress}}/api/quotes
+Authorization: Bearer {{readerToken}}
+Content-Type: application/json
+
+{
+  "author": "Ada Lovelace",
+  "text": "That brain of mine is something more than merely mortal."
+}
+
+### 7. Creator create -> 201 Created (creator is taken from the token)
+# @name creatorQuote
+POST {{Piece2_HostAddress}}/api/quotes
+Authorization: Bearer {{creatorToken}}
+Content-Type: application/json
+
+{
+  "author": "Grace Hopper",
+  "text": "The most dangerous phrase in the language is: we've always done it this way."
+}
+
+@creatorQuoteId = {{creatorQuote.response.body.$.id}}
+
+### 8. Public: get the quote by ID (no token needed) -> 200
+GET {{Piece2_HostAddress}}/api/quotes/{{creatorQuoteId}}
+
+### 9. Creator updates own quote -> 200 OK
+PUT {{Piece2_HostAddress}}/api/quotes/{{creatorQuoteId}}
+Authorization: Bearer {{creatorToken}}
+Content-Type: application/json
+
+{
+  "author": "Grace Hopper",
+  "text": "The most dangerous phrase is: we've always done it this way."
+}
+
+### 10. Admin creates a quote -> 201 Created
+# @name adminQuote
+POST {{Piece2_HostAddress}}/api/quotes
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "author": "Alan Turing",
+  "text": "We can only see a short distance ahead, but we can see plenty there that needs to be done."
+}
+
+@adminQuoteId = {{adminQuote.response.body.$.id}}
+
+### 11. Creator updates another user's quote -> 403 Forbidden (not the owner)
+PUT {{Piece2_HostAddress}}/api/quotes/{{adminQuoteId}}
+Authorization: Bearer {{creatorToken}}
+Content-Type: application/json
+
+{
+  "author": "Alan Turing",
+  "text": "Changed by someone who does not own this quote."
+}
+
+### 12. Admin updates another user's quote -> 200 OK (admin may modify any quote)
+PUT {{Piece2_HostAddress}}/api/quotes/{{creatorQuoteId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "author": "Grace Hopper",
+  "text": "Edited by an admin. The original creator is kept."
+}
+
+### 13. Reader deletes a quote -> 403 Forbidden
+DELETE {{Piece2_HostAddress}}/api/quotes/{{creatorQuoteId}}
+Authorization: Bearer {{readerToken}}
+
+### 14. Creator deletes own quote -> 204 No Content
+DELETE {{Piece2_HostAddress}}/api/quotes/{{creatorQuoteId}}
+Authorization: Bearer {{creatorToken}}
+
+### 15. Get the deleted quote -> 404 Not Found
+GET {{Piece2_HostAddress}}/api/quotes/{{creatorQuoteId}}
+
+### 16. Admin deletes their own quote (clean up) -> 204 No Content
+DELETE {{Piece2_HostAddress}}/api/quotes/{{adminQuoteId}}
+Authorization: Bearer {{adminToken}}

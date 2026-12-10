@@ -1,0 +1,48 @@
+@Piece4_HostAddress = http://localhost:5103
+@ownerId = 11111111-1111-1111-1111-111111111111
+@collectionId = 22222222-2222-2222-2222-222222222222
+@quoteId = 33333333-3333-3333-3333-333333333333
+
+# Copy the IDs returned by POST /api/quotes and POST /api/collections above.
+# Quote IDs are GUIDs; legacy integer ID n becomes
+# 00000000-0000-0000-0000-{n as 12 uppercase hexadecimal digits}; negative
+# int IDs use their 32-bit two's-complement representation.
+# Existing quote GET/DELETE URLs and clients must switch from integer IDs to
+# GUIDs. Quote pagination remains ID-ordered, but GUID ordering differs.
+# Startup applies migrations. Back up the database before upgrading; the GUID
+# migration cannot be rolled back automatically without losing data.
+# Build: dotnet build
+# Apply migrations manually: dotnet ef database update
+# Isolated migration and endpoint test: python Tests\collections_integration.py
+
+### Create a collection
+POST {{Piece4_HostAddress}}/api/collections
+Content-Type: application/json
+
+{
+  "name": "Favorite quotes",
+  "ownerId": "{{ownerId}}"
+}
+
+### Get a collection
+GET {{Piece4_HostAddress}}/api/collections/{{collectionId}}
+
+### Add an existing quote
+POST {{Piece4_HostAddress}}/api/collections/{{collectionId}}/items
+Content-Type: application/json
+
+{
+  "quoteId": "{{quoteId}}"
+}
+
+### Remove a quote
+DELETE {{Piece4_HostAddress}}/api/collections/{{collectionId}}/items/{{quoteId}}
+
+### Invalid collection name
+POST {{Piece4_HostAddress}}/api/collections
+Content-Type: application/json
+
+{
+  "name": "  ",
+  "ownerId": "{{ownerId}}"
+}
