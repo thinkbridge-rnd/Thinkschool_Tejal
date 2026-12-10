@@ -62,9 +62,10 @@ public class ExceptionHandlingMiddleware : IMiddleware
             {
                 _logger.LogWarning(
                     ex,
-                    "Handled request exception for {Method} {Path}",
+                    "Handled request exception for {Method} {Path} with status {StatusCode}",
                     context.Request.Method,
-                    context.Request.Path);
+                    context.Request.Path,
+                    statusCode);
             }
 
             context.Response.Clear();

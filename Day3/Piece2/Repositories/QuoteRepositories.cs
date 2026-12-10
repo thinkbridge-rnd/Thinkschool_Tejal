@@ -1,4 +1,5 @@
 
+using System.Diagnostics;
 using Piece2.Data;
 using Piece2.Models;
 using Microsoft.EntityFrameworkCore;
@@ -8,15 +9,25 @@ namespace Piece2.Repositories;
 public class QuoteRepositories : IQuoteRepositories
 {
     private readonly QuotesDbContext _context;
+    private readonly ILogger<QuoteRepositories> _logger;
 
-    public QuoteRepositories(QuotesDbContext context)
+    public QuoteRepositories(
+        QuotesDbContext context,
+        ILogger<QuoteRepositories> logger)
     {
         _context = context;
+        _logger = logger;
     }
 
     public async Task<(List<Quote> items, int totalCount)> GetPagedAsync(
         int page, int size, CancellationToken ct)
     {
+        _logger.LogInformation(
+            "Querying active quotes from database for page {Page}, size {PageSize}",
+            page, size);
+
+        var stopwatch = Stopwatch.StartNew();
+
         var quotes = _context.Quotes
             .AsNoTracking()
             .Where(quote => !quote.IsDeleted);
@@ -28,6 +39,10 @@ public class QuoteRepositories : IQuoteRepositories
             .Skip((page - 1) * size)
             .Take(size)
             .ToListAsync(ct);
+
+        _logger.LogInformation(
+            "Database query returned {ItemCount} quotes ({TotalCount} active) in {ElapsedMs} ms",
+            items.Count, totalCount, stopwatch.ElapsedMilliseconds);
 
         return (items, totalCount);
     }

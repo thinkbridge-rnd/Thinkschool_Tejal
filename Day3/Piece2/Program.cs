@@ -9,8 +9,19 @@ using Microsoft.IdentityModel.Tokens;
 using Piece2.Endpoints;
 using Piece2.Extensions;
 using Piece2.Middleware;
+using Serilog;
+using Serilog.Context;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Logging.ClearProviders();
+
+builder.Host.UseSerilog((context, configuration) =>
+{
+    configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .Enrich.FromLogContext();
+});
 
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -230,6 +241,14 @@ builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, QuoteOwnerOrAdminHandler>();
 
 var app = builder.Build();
+
+app.Use(async (ctx, next) =>
+{
+    using (LogContext.PushProperty("TraceId", ctx.TraceIdentifier))
+    {
+        await next();
+    }
+});
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 

@@ -85,7 +85,7 @@ public static class AuthEndpoints
             [FromServices] ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var logger = loggerFactory.CreateLogger("Piece2.AuthEndpoints");
+            var logger = loggerFactory.CreateLogger("Piece2.Endpoints.AuthEndpoints");
             if (string.IsNullOrWhiteSpace(request.RefreshToken))
                 return Results.Unauthorized();
 
@@ -118,8 +118,7 @@ public static class AuthEndpoints
                 await transaction.CommitAsync(ct);
 
                 logger.LogWarning(
-                    "SECURITY EVENT: Refresh token reuse detected. " +
-                    "UserId: {UserId}, FamilyId: {FamilyId}",
+                    "SECURITY EVENT: Refresh token reuse detected for user {UserId}, token family {FamilyId}",
                     storedToken.UserId,
                     storedToken.FamilyId);
 

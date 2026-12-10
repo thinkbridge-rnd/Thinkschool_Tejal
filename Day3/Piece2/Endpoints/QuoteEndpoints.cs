@@ -22,7 +22,11 @@ public static class QuoteEndpoints
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var logger = loggerFactory.CreateLogger("QuoteEndpoints");
+            var logger = loggerFactory.CreateLogger("Piece2.Endpoints.QuoteEndpoints");
+
+            logger.LogInformation(
+                "GET quotes request received with page {RequestedPage} and size {RequestedPageSize}",
+                page, size);
 
             var currentPage = page ?? 1;
             var pageSize = size ?? 10;
@@ -36,23 +40,35 @@ public static class QuoteEndpoints
                 errors["size"] = ["Size must be between 1 and 100."];
 
             if (errors.Count > 0)
+            {
+                logger.LogWarning(
+                    "GET quotes request rejected: invalid paging page {Page}, size {PageSize}",
+                    currentPage, pageSize);
+
                 return Results.ValidationProblem(errors);
+            }
 
             var (items, totalCount) =
                 await repository.GetPagedAsync(
                     currentPage, pageSize, ct);
 
             logger.LogInformation(
-                "Retrieved quotes for page {Page}, size {Size}",
-                currentPage, pageSize);
+                "Retrieved {ItemCount} of {TotalCount} quotes for page {Page}, size {PageSize}",
+                items.Count, totalCount, currentPage, pageSize);
+
+            var totalPages = (int)Math.Ceiling(
+                (double)totalCount / pageSize);
+
+            logger.LogInformation(
+                "GET quotes request completed with status {StatusCode}, page {Page} of {TotalPages}",
+                StatusCodes.Status200OK, currentPage, totalPages);
 
             return Results.Ok(new
             {
                 page = currentPage,
                 size = pageSize,
                 totalCount,
-                totalPages = (int)Math.Ceiling(
-                    (double)totalCount / pageSize),
+                totalPages,
                 items
             });
         });
@@ -65,7 +81,7 @@ public static class QuoteEndpoints
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var logger = loggerFactory.CreateLogger("QuoteEndpoints");
+            var logger = loggerFactory.CreateLogger("Piece2.Endpoints.QuoteEndpoints");
 
             // The creator always comes from the validated token, never from the body.
             var createdBy = callerIdentity.GetOwnerKey(user);
@@ -116,7 +132,7 @@ public static class QuoteEndpoints
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var logger = loggerFactory.CreateLogger("QuoteEndpoints");
+            var logger = loggerFactory.CreateLogger("Piece2.Endpoints.QuoteEndpoints");
 
             // 1. The quote must exist.
             var quote = await repository.GetByIdAsync(id, ct);
@@ -154,7 +170,7 @@ public static class QuoteEndpoints
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var logger = loggerFactory.CreateLogger("QuoteEndpoints");
+            var logger = loggerFactory.CreateLogger("Piece2.Endpoints.QuoteEndpoints");
 
             // 1. The quote must exist.
             var quote = await repository.GetByIdAsync(id, ct);
