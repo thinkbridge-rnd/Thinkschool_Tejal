@@ -4,6 +4,7 @@ using Piece2.Data;
 using Piece2.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Piece2.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using Piece2.Endpoints;
@@ -259,6 +260,9 @@ builder.Services.AddSingleton(new CallerIdentity(
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, QuoteOwnerOrAdminHandler>();
 
+// Basic liveness check: reports Healthy while the process can serve requests.
+builder.Services.AddHealthChecks();
+
 var app = builder.Build();
 
 app.Use(async (ctx, next) =>
@@ -277,6 +281,13 @@ app.UseAuthorization();
 app.MapAuthEndpoints();
 app.MapQuoteEndpoints();
 app.MapCollectionEndpoints();
+
+// Public so Docker and monitoring tools can probe it without a JWT.
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    ResponseWriter = (context, report) =>
+        context.Response.WriteAsJsonAsync(new { status = report.Status.ToString() })
+}).AllowAnonymous();
 
 if (app.Environment.IsDevelopment())
 {
