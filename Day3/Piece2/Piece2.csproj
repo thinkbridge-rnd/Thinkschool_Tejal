@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
       <ContainerRepository>quotes-api</ContainerRepository>
     <ContainerImageTag>0.1.0</ContainerImageTag>
- <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:11.0-alpine</ContainerBaseImage>
+ <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:11.0</ContainerBaseImage>
     <UserSecretsId>a6234d6d-9e8d-465b-bd37-298a645a0d6d</UserSecretsId>
   </PropertyGroup>
 
