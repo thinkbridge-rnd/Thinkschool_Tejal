@@ -6,6 +6,53 @@
 http://localhost:5103
 ```
 
+## Setup: JWT Secret Key
+
+The API signs and validates JWTs with a secret key read from the configuration value `Jwt:SecretKey`.
+The key is **not** stored in `appsettings.json` and must never be committed to source control.
+Set it as an environment variable named `Jwt__SecretKey` (the double underscore maps to `:`).
+
+If the key is missing, the API fails at startup with `JWT secret key is missing.`
+The key must be a **base64-encoded, 32-byte (256-bit)** value; any other length fails at startup.
+
+### Windows (PowerShell)
+
+Generate a cryptographically random key and save it as a user-level environment variable:
+
+```powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$key = [Convert]::ToBase64String($bytes)
+[Environment]::SetEnvironmentVariable("Jwt__SecretKey", $key, "User")
+```
+
+Close and reopen your terminal (and VS Code, if you run the API from it) so the new variable is picked up.
+
+To set it only for the current terminal session instead:
+
+```powershell
+$env:Jwt__SecretKey = $key
+```
+
+### macOS / Linux (bash)
+
+```bash
+export Jwt__SecretKey="$(openssl rand -base64 32)"
+```
+
+Add the line to `~/.bashrc` or `~/.zshrc` to keep it across sessions.
+
+### Verify and run
+
+```powershell
+# PowerShell: prints True if the variable is set
+[bool]$env:Jwt__SecretKey
+
+dotnet run
+```
+
+> Changing the key invalidates all previously issued access tokens; users must log in again.
+
 ## Authentication
 
 The API uses JWT Bearer authentication.
