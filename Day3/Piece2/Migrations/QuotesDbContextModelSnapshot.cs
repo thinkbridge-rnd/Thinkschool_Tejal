@@ -15,7 +15,7 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209102925_AddQuoteCreatedBy";
+    public override string LastMigrationId => "20261214032129_AddQuoteCreatedAt";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -53,6 +53,9 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Author")
                     .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("CreatedAt")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("CreatedBy")

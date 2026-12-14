@@ -28,7 +28,7 @@ public class MigrationsTests(SqlServerContainerFixture sqlServer)
         // Assert
         provider.Should().Be("Microsoft.EntityFrameworkCore.SqlServer");
         database.Should().Be(factory.DatabaseName);
-        all.Should().ContainSingle().Which.Should().EndWith("_InitialSqlServer");
+        all.Should().Equal(MigrationMetadataTests.ExpectedSqlServerMigrations);
         applied.Should().Equal(all);
         pending.Should().BeEmpty();
     }

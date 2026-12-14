@@ -7,10 +7,13 @@ using System.Text.Json.Serialization;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Piece2.Data;
 using Piece2.Models;
+using Piece2.Services;
 
 namespace Tests.Integration;
 
@@ -37,6 +40,12 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
     // The per-run signing key, kept so tests can mint otherwise-valid tokens (e.g. expired ones).
     private readonly byte[] _signingKey = RandomNumberGenerator.GetBytes(32);
 
+    // Fixed clock, so tests can assert exact CreatedAt values. It starts at the real
+    // current time (to the second) because IClock also stamps JWTs, and the JwtBearer
+    // handler validates their lifetime against the system clock.
+    private readonly SettableClock _clock = new(
+        DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+
     public async Task InitializeAsync()
     {
         var secretKey = Convert.ToBase64String(_signingKey);
@@ -46,6 +55,11 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
             b.UseEnvironment("Testing");
             b.UseSetting("Jwt:SecretKey", secretKey);
             b.UseSetting("ConnectionStrings:Quotes", $"Data Source={_dbPath}");
+            b.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IClock>();
+                services.AddSingleton<IClock>(_clock);
+            });
         });
 
         _client = _factory.CreateClient();
@@ -129,6 +143,19 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
         var id = (await response.Content.ReadFromJsonAsync<QuoteDto>())!.Id;
         response.Headers.Location!.ToString().Should().Be($"/api/quotes/{id}");
         (await StoredCreatedBy(id)).Should().Be(await OwnerKey(email));
+    }
+
+    [Fact]
+    public async Task Post_StoresCreatedAtFromClockInUtc()
+    {
+        var expected = new DateTimeOffset(2026, 12, 14, 9, 30, 15, 123, TimeSpan.FromHours(5.5));
+        _clock.Set(expected); // non-UTC offset: the stored value must be the UTC instant
+
+        var response = await Send(HttpMethod.Post, "/api/quotes", _creatorToken, NewQuoteBody());
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var id = (await response.Content.ReadFromJsonAsync<QuoteDto>())!.Id;
+        (await StoredCreatedAt(id)).Should().Be(new DateTime(2026, 12, 14, 4, 0, 15, 123));
     }
 
     [Fact]
@@ -271,6 +298,19 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await GetQuote(id)).Author.Should().Be("New author");
         (await StoredCreatedBy(id)).Should().Be(await OwnerKey(Creator));
+    }
+
+    [Fact]
+    public async Task Put_DoesNotChangeCreatedAt()
+    {
+        var id = await CreateQuote(_creatorToken);
+        var createdAt = _clock.UtcNow.UtcDateTime;
+        _clock.Set(_clock.UtcNow.AddMinutes(5)); // a later "now" must not leak into the quote
+
+        var response = await Send(HttpMethod.Put, $"/api/quotes/{id}", _creatorToken, UpdateBody());
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await StoredCreatedAt(id)).Should().Be(createdAt);
     }
 
     // ---------- DELETE ----------
@@ -526,7 +566,7 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
     private async Task<Guid> CreateQuoteOwnedBy(string? createdBy)
     {
         var quote = ((QuoteCreationResult.Success)
-            Quote.Create("Original author", "Original text", createdBy)).Value;
+            Quote.Create("Original author", "Original text", createdBy, _clock.UtcNow.UtcDateTime)).Value;
 
         await WithDb(async db =>
         {
@@ -552,6 +592,14 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
         return createdBy;
     }
 
+    private async Task<DateTime?> StoredCreatedAt(Guid id)
+    {
+        DateTime? createdAt = null;
+        await WithDb(async db =>
+            createdAt = (await db.Quotes.AsNoTracking().SingleAsync(q => q.Id == id)).CreatedAt);
+        return createdAt;
+    }
+
     private async Task<string> OwnerKey(string email)
     {
         Guid userId = Guid.Empty;
@@ -575,6 +623,13 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
     }
 
     private sealed record QuoteDto(Guid Id, string Author, string Text);
+
+    private sealed class SettableClock(DateTimeOffset start) : IClock
+    {
+        public DateTimeOffset UtcNow { get; private set; } = start;
+
+        public void Set(DateTimeOffset utcNow) => UtcNow = utcNow;
+    }
 
     private sealed record QuotePage(List<QuoteDto> Items);
 

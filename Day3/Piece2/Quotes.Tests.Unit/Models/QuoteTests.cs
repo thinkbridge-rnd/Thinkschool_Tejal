@@ -5,6 +5,25 @@ namespace Quotes.Tests.Unit.Models;
 
 public class QuoteTests
 {
+    // Fixed creation time passed to Create, as the endpoint passes IClock's UTC time.
+    private static readonly DateTime CreatedAt =
+        new(2026, 12, 14, 9, 30, 15, 123, DateTimeKind.Utc);
+
+    [Fact]
+    public void Create_GivenCreatedAt_StoresExactUtcTimestamp()
+    {
+        // Arrange
+        var createdAt = new DateTime(2030, 1, 2, 3, 4, 5, 678, DateTimeKind.Utc);
+
+        // Act
+        var result = Quote.Create("Author", "Text", createdBy: null, createdAt);
+
+        // Assert
+        var quote = result.Should().BeOfType<QuoteCreationResult.Success>().Which.Value;
+        quote.CreatedAt.Should().Be(createdAt);
+        quote.CreatedAt!.Value.Kind.Should().Be(DateTimeKind.Utc);
+    }
+
     [Fact]
     public void Create_ValidAuthorTextAndCreator_ReturnsSuccessWithTrimmedValues()
     {
@@ -14,7 +33,7 @@ public class QuoteTests
         const string createdBy = "internal:7d9f0c1e-0000-0000-0000-000000000001";
 
         // Act
-        var result = Quote.Create(author, text, createdBy);
+        var result = Quote.Create(author, text, createdBy, CreatedAt);
 
         // Assert
         var quote = result.Should().BeOfType<QuoteCreationResult.Success>().Which.Value;
@@ -32,7 +51,7 @@ public class QuoteTests
         string? createdBy = null;
 
         // Act
-        var result = Quote.Create("Author", "Text", createdBy);
+        var result = Quote.Create("Author", "Text", createdBy, CreatedAt);
 
         // Assert
         result.Should().BeOfType<QuoteCreationResult.Success>()
@@ -47,8 +66,8 @@ public class QuoteTests
         const string text = "Text";
 
         // Act
-        var first = Quote.Create(author, text, createdBy: null);
-        var second = Quote.Create(author, text, createdBy: null);
+        var first = Quote.Create(author, text, createdBy: null, CreatedAt);
+        var second = Quote.Create(author, text, createdBy: null, CreatedAt);
 
         // Assert
         var firstId = first.Should().BeOfType<QuoteCreationResult.Success>().Which.Value.Id;
@@ -67,7 +86,7 @@ public class QuoteTests
         const string text = "Valid text";
 
         // Act
-        var result = Quote.Create(author, text, createdBy: null);
+        var result = Quote.Create(author, text, createdBy: null, CreatedAt);
 
         // Assert
         result.Should().Be(new QuoteCreationResult.Failure(QuoteCreationError.AuthorRequired));
@@ -84,7 +103,7 @@ public class QuoteTests
         const string author = "Valid author";
 
         // Act
-        var result = Quote.Create(author, text, createdBy: null);
+        var result = Quote.Create(author, text, createdBy: null, CreatedAt);
 
         // Assert
         result.Should().Be(new QuoteCreationResult.Failure(QuoteCreationError.TextRequired));
@@ -99,7 +118,7 @@ public class QuoteTests
         var author = new string('a', authorLength);
 
         // Act
-        var result = Quote.Create(author, "Valid text", createdBy: null);
+        var result = Quote.Create(author, "Valid text", createdBy: null, CreatedAt);
 
         // Assert
         result.Should().BeOfType<QuoteCreationResult.Success>()
@@ -115,7 +134,7 @@ public class QuoteTests
         var author = new string('a', authorLength);
 
         // Act
-        var result = Quote.Create(author, "Valid text", createdBy: null);
+        var result = Quote.Create(author, "Valid text", createdBy: null, CreatedAt);
 
         // Assert
         result.Should().Be(new QuoteCreationResult.Failure(QuoteCreationError.AuthorTooLong));
@@ -130,7 +149,7 @@ public class QuoteTests
         var text = new string('t', textLength);
 
         // Act
-        var result = Quote.Create("Valid author", text, createdBy: null);
+        var result = Quote.Create("Valid author", text, createdBy: null, CreatedAt);
 
         // Assert
         result.Should().BeOfType<QuoteCreationResult.Success>()
@@ -146,7 +165,7 @@ public class QuoteTests
         var text = new string('t', textLength);
 
         // Act
-        var result = Quote.Create("Valid author", text, createdBy: null);
+        var result = Quote.Create("Valid author", text, createdBy: null, CreatedAt);
 
         // Assert
         result.Should().Be(new QuoteCreationResult.Failure(QuoteCreationError.TextTooLong));
@@ -160,7 +179,7 @@ public class QuoteTests
         var text = $"\n{new string('t', 1000)}\t";
 
         // Act
-        var result = Quote.Create(author, text, createdBy: null);
+        var result = Quote.Create(author, text, createdBy: null, CreatedAt);
 
         // Assert
         var quote = result.Should().BeOfType<QuoteCreationResult.Success>().Which.Value;
@@ -182,7 +201,7 @@ public class QuoteTests
         text = text == "TOO_LONG" ? tooLong : text;
 
         // Act
-        var result = Quote.Create(author, text, createdBy: null);
+        var result = Quote.Create(author, text, createdBy: null, CreatedAt);
 
         // Assert
         result.Should().Be(new QuoteCreationResult.Failure(expectedError));

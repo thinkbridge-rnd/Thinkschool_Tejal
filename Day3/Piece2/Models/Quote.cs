@@ -8,12 +8,13 @@ public sealed class Quote
     {
     }
 
-    private Quote(string author, string text, string? createdBy)
+    private Quote(string author, string text, string? createdBy, DateTime createdAt)
     {
         Id = Guid.NewGuid();
         Author = author;
         Text = text;
         CreatedBy = createdBy;
+        CreatedAt = createdAt;
     }
 
     public Guid Id { get; private set; }
@@ -30,10 +31,18 @@ public sealed class Quote
     [JsonIgnore]
     public string? CreatedBy { get; private set; }
 
+    // UTC time the quote was created. Null for quotes created before
+    // creation time was tracked, because their real creation time is unknown.
+    // Set once by Create; Update and SoftDelete never change it.
+    public DateTime? CreatedAt { get; private set; }
+
+    // createdAt comes from the caller (the endpoint passes IClock's UTC time),
+    // the same way Collection.AddItem receives addedAt.
     public static QuoteCreationResult Create(
         string? author,
         string? text,
-        string? createdBy)
+        string? createdBy,
+        DateTime createdAt)
     {
         var error = Validate(
             author, text, out var normalizedAuthor, out var normalizedText);
@@ -42,7 +51,7 @@ public sealed class Quote
             return new QuoteCreationResult.Failure(error.Value);
 
         return new QuoteCreationResult.Success(
-            new Quote(normalizedAuthor, normalizedText, createdBy));
+            new Quote(normalizedAuthor, normalizedText, createdBy, createdAt));
     }
 
     // Changes author and text using the same rules as Create.
