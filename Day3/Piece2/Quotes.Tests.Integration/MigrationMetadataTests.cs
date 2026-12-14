@@ -13,7 +13,8 @@ public class MigrationMetadataTests
     public static readonly string[] ExpectedSqlServerMigrations =
     [
         "20261209142728_InitialSqlServer",
-        "20261214033359_AddQuoteCreatedAt"
+        "20261214033359_AddQuoteCreatedAt",
+        "20261214092029_AddQuoteTagAndCategory"
     ];
 
     [Fact]
@@ -55,7 +56,7 @@ public class MigrationMetadataTests
     }
 
     [Fact]
-    public void Sqlite_LatestMigration_IsAddQuoteCreatedAt_AndModelHasNoChangesMissingAMigration()
+    public void Sqlite_LatestMigration_IsAddQuoteTagAndCategory_AndModelHasNoChangesMissingAMigration()
     {
         // Arrange
         using var db = new QuotesDbContext(new DbContextOptionsBuilder<QuotesDbContext>()
@@ -66,7 +67,7 @@ public class MigrationMetadataTests
         var migrations = db.Database.GetMigrations().ToList();
 
         // Assert
-        migrations.Should().EndWith("20261214032129_AddQuoteCreatedAt");
+        migrations.Should().EndWith("20261214092020_AddQuoteTagAndCategory");
         db.Database.HasPendingModelChanges().Should().BeFalse();
     }
 

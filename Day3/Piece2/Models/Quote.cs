@@ -36,6 +36,13 @@ public sealed class Quote
     // Set once by Create; Update and SoftDelete never change it.
     public DateTime? CreatedAt { get; private set; }
 
+    // Optional label for SQL set-operations practice. Null for untagged quotes;
+    // when set, Category is set too. Not changed by Create or Update.
+    public string? Tag { get; private set; }
+
+    // "classic" or "modern" for tagged quotes; null for untagged quotes.
+    public string? Category { get; private set; }
+
     // createdAt comes from the caller (the endpoint passes IClock's UTC time),
     // the same way Collection.AddItem receives addedAt.
     public static QuoteCreationResult Create(

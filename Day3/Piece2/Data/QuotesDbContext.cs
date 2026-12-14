@@ -27,6 +27,16 @@ public class QuotesDbContext(DbContextOptions<QuotesDbContext> options) : DbCont
             .Property(quote => quote.CreatedBy)
             .HasMaxLength(200);
 
+        // Both optional: untagged quotes keep Tag and Category null.
+        // No check constraint on Category: adding one in SQLite would rebuild the Quotes table.
+        modelBuilder.Entity<Quote>()
+            .Property(quote => quote.Tag)
+            .HasMaxLength(50);
+
+        modelBuilder.Entity<Quote>()
+            .Property(quote => quote.Category)
+            .HasMaxLength(20);
+
         modelBuilder.Entity<RefreshToken>(entity =>
 {
     entity.ToTable("RefreshTokens");
