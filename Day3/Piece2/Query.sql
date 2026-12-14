@@ -60,7 +60,7 @@ FROM Author_history;
 -- Q1 (EXCEPT): authors who have quotes but no tags
 SELECT Author FROM Quotes WHERE IsDeleted = 0
 EXCEPT
-SELECT Author FROM Quotes WHERE IsDeleted = 0 AND Tag IS NOT NULL
+SELECT Author FROM Quotes WHERE IsDeleted = 0 AND Tag IS NULL
 ORDER BY Author;
 
 -- Q2 (INTERSECT): authors with quotes in both the classic and modern categories
