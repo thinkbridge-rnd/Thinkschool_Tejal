@@ -33,7 +33,7 @@ Authorization: Bearer <access_token>
 ```json
 {
   "email": "test@example.com",
-  "password": "your-password"
+  "password": "Test@12345"
 }
 ```
 

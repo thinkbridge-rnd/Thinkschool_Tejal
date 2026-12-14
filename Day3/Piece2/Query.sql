@@ -70,7 +70,7 @@ SELECT Author FROM Quotes WHERE IsDeleted = 0 AND Category = 'modern'
 ORDER BY Author;
 
 -- Q3 (UNION): combined distinct tag list across classic and modern
-SELECT Tag FROM Quotes WHERE IsDeleted = 0 AND Category = 'classic'
+SELECT DISTINCT Tag FROM Quotes WHERE IsDeleted = 0 AND Category = 'classic'
 UNION
-SELECT Tag FROM Quotes WHERE IsDeleted = 0 AND Category = 'modern'
+SELECT DISTINCT Tag FROM Quotes WHERE IsDeleted = 0 AND Category = 'modern'
 ORDER BY Tag;
