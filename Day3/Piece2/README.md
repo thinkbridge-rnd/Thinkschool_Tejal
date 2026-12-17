@@ -491,6 +491,16 @@ Run all commands in PowerShell from the `Day3\Piece2` folder.
 
 Generate your own 32-byte Base64 secret. Never commit or share it.
 
+Settings are bound to typed options (`Configuration/JwtOptions.cs` for the `Jwt` section). Later sources override earlier ones: `appsettings.json` → `appsettings.{Environment}.json` → user secrets (Development only) → environment variables.
+
+Instead of setting `$env:Jwt__SecretKey` in every PowerShell window, you can store it once with .NET User Secrets (Development only; kept outside the repository):
+
+```powershell
+dotnet user-secrets set "Jwt:SecretKey" "<your-base64-32-byte-key>"
+```
+
+In Azure, set the App Service app setting `Jwt__SecretKey` to a Key Vault reference, for example `@Microsoft.KeyVault(SecretUri=https://<vault-name>.vault.azure.net/secrets/Jwt--SecretKey/)`. The app reads it as an ordinary environment variable.
+
 If Entra variables are not configured, the API supports Internal JWT authentication only.
 
 The Internal JWT issuer (`Piece2`), audience (`QuotesApi`), token lifetime (15 minutes), and database (`quotes.db`) already have defaults in `appsettings.json`.

@@ -1,7 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using NSubstitute;
+using Piece2.Configuration;
 using Piece2.Models;
 using Piece2.Services;
 
@@ -10,6 +12,11 @@ namespace Quotes.Tests.Unit.Services;
 // Test signing keys are all-zero placeholders: 32 bytes = 43 'A' + '=', 16 bytes = 22 'A' + '=='.
 public class JwtTokenServiceTests
 {
+    // Binds the "Jwt" section the same way AddInfrastructure does.
+    private static IOptions<JwtOptions> BindJwtOptions(IConfiguration configuration) =>
+        Options.Create(
+            configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions());
+
     [Fact]
     public void CreateAccessToken_NoConfiguredExpiry_ExpiresFifteenMinutesAfterClockNow()
     {
@@ -23,7 +30,7 @@ public class JwtTokenServiceTests
             ["Jwt:Issuer"] = "Piece2",
             ["Jwt:Audience"] = "QuotesApi"
         }).Build();
-        var service = new JwtTokenService(configuration, clock);
+        var service = new JwtTokenService(BindJwtOptions(configuration), clock);
         var user = new User("reader@piece2.test", "hash");
 
         // Act
@@ -49,7 +56,7 @@ public class JwtTokenServiceTests
             ["Jwt:Audience"] = "QuotesApi",
             ["Jwt:AccessTokenExpiryMinutes"] = minutes.ToString()
         }).Build();
-        var service = new JwtTokenService(configuration, clock);
+        var service = new JwtTokenService(BindJwtOptions(configuration), clock);
         var user = new User("reader@piece2.test", "hash");
 
         // Act
@@ -72,7 +79,7 @@ public class JwtTokenServiceTests
             ["Jwt:Issuer"] = "Piece2",
             ["Jwt:Audience"] = "QuotesApi"
         }).Build();
-        var service = new JwtTokenService(configuration, clock);
+        var service = new JwtTokenService(BindJwtOptions(configuration), clock);
         var user = new User("reader@piece2.test", "hash");
 
         // Act
@@ -100,7 +107,7 @@ public class JwtTokenServiceTests
             ["Jwt:Issuer"] = "Piece2",
             ["Jwt:Audience"] = "QuotesApi"
         }).Build();
-        var service = new JwtTokenService(configuration, clock);
+        var service = new JwtTokenService(BindJwtOptions(configuration), clock);
         var user = new User("reader@piece2.test", "hash");
 
         // Act
@@ -124,7 +131,7 @@ public class JwtTokenServiceTests
             ["Jwt:Issuer"] = "Piece2",
             ["Jwt:Audience"] = "QuotesApi"
         }).Build();
-        var service = new JwtTokenService(configuration, clock);
+        var service = new JwtTokenService(BindJwtOptions(configuration), clock);
         var user = new User("creator@piece2.test", "hash");
 
         // Act
@@ -151,7 +158,7 @@ public class JwtTokenServiceTests
             ["Jwt:Issuer"] = "Piece2",
             ["Jwt:Audience"] = "QuotesApi"
         }).Build();
-        var service = new JwtTokenService(configuration, clock);
+        var service = new JwtTokenService(BindJwtOptions(configuration), clock);
         var user = new User("admin@piece2.test", "hash");
         user.GrantPermission(Permissions.QuotesWrite);
         user.GrantPermission(Permissions.QuotesAdmin);
@@ -177,7 +184,7 @@ public class JwtTokenServiceTests
             ["Jwt:Issuer"] = "Piece2",
             ["Jwt:Audience"] = "QuotesApi"
         }).Build();
-        var service = new JwtTokenService(configuration, clock);
+        var service = new JwtTokenService(BindJwtOptions(configuration), clock);
         var user = new User("reader@piece2.test", "hash");
 
         // Act
@@ -207,7 +214,7 @@ public class JwtTokenServiceTests
         }).Build();
 
         // Act
-        var act = () => new JwtTokenService(configuration, clock);
+        var act = () => new JwtTokenService(BindJwtOptions(configuration), clock);
 
         // Assert
         act.Should().Throw<InvalidOperationException>().WithMessage(expectedMessage);
@@ -226,7 +233,7 @@ public class JwtTokenServiceTests
         }).Build();
 
         // Act
-        var act = () => new JwtTokenService(configuration, clock);
+        var act = () => new JwtTokenService(BindJwtOptions(configuration), clock);
 
         // Assert
         act.Should().Throw<FormatException>();
