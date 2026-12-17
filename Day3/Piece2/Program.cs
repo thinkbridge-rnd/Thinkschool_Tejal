@@ -13,6 +13,7 @@ using Serilog;
 using Serilog.Context;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddKeyVaultIfConfigured();
 
 builder.Logging.ClearProviders();
 
@@ -21,7 +22,10 @@ builder.Host.UseSerilog((context, configuration) =>
     configuration
         .ReadFrom.Configuration(context.Configuration)
         .Enrich.FromLogContext();
-});
+},
+// Also pass events to ILoggerProviders registered in DI, e.g. the OpenTelemetry
+// provider that UseAzureMonitor adds. ClearProviders above leaves no other provider.
+writeToProviders: true);
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddObservability(builder.Configuration);
