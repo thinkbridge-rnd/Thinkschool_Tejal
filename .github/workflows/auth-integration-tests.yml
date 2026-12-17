@@ -1,0 +1,82 @@
+name: Authentication integration tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.piece }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Day2/Piece7: Quotes API, refresh-token rotation and reuse detection.
+          - piece: Day2/Piece7
+            domain: true
+          # Day3/Piece1: Internal JWT + Microsoft Entra JWT (dual scheme).
+          - piece: Day3/Piece1
+            domain: true
+          # Day3/Piece2: integrated app — dual scheme, rotation, permission policies.
+          - piece: Day3/Piece2
+            domain: true
+            clock: true
+
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # Tests generate their own random signing keys and use throwaway SQLite files;
+      # no real JWT secret or Entra tenant/credentials are needed or used.
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Restore
+        run: |
+          dotnet restore ${{ matrix.piece }}/Tests.Integration
+          dotnet restore ${{ matrix.piece }}/Tests.Domain
+
+      - name: Build
+        run: |
+          dotnet build ${{ matrix.piece }}/Tests.Integration --no-restore -c Release
+          dotnet build ${{ matrix.piece }}/Tests.Domain --no-restore -c Release
+
+      - name: Integration tests
+        run: >
+          dotnet test ${{ matrix.piece }}/Tests.Integration --no-build -c Release
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=integration.trx"
+          --results-directory TestResults/integration
+
+      - name: Domain tests
+        if: matrix.domain
+        run: >
+          dotnet test ${{ matrix.piece }}/Tests.Domain --no-build -c Release
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=domain.trx"
+          --results-directory TestResults/domain
+
+      - name: Collection endpoint clock test
+        if: matrix.clock
+        run: dotnet run --project ${{ matrix.piece }}/Tests -c Release
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ strategy.job-index }}
+          path: TestResults/**/*.trx
+          if-no-files-found: warn

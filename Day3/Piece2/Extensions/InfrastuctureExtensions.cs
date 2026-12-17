@@ -1,0 +1,40 @@
+using Microsoft.EntityFrameworkCore;
+using Piece2.Data;
+using Piece2.Repositories;
+using Piece2.Services;
+
+namespace Piece2.Extensions;
+
+public static class InfrastructureExtensions
+{
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString =
+            configuration.GetConnectionString("Quotes")
+            ?? "Data Source=quotes.db";
+
+        services.AddDbContext<QuotesDbContext>(options =>
+            options.UseSqlite(connectionString));
+
+        services.AddScoped<IQuoteRepositories, QuoteRepositories>();
+        services.AddScoped<ICollectionRepository, CollectionRepository>();
+        services.AddSingleton<IClock, SystemClock>();
+        services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<IRefreshTokenService, RefreshTokenService>();
+        return services;
+    }
+
+    public static async Task ApplyMigrationsAsync(
+        this WebApplication app,
+        CancellationToken ct)
+    {
+        using var scope = app.Services.CreateScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<QuotesDbContext>();
+
+        await db.Database.MigrateAsync(ct);
+    }
+}
