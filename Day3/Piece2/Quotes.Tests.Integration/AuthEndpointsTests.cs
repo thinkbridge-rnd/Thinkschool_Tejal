@@ -74,6 +74,41 @@ public class AuthEndpointsTests(SqlServerContainerFixture sqlServer)
         (await response.Content.ReadAsStringAsync()).Should().Contain("Email and password are required.");
     }
 
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Refresh_MissingOrWhitespaceToken_Returns401(string? refreshToken)
+    {
+        // Arrange
+        await using var factory = new QuotesApiFactory(sqlServer);
+        using var client = factory.CreateClient();
+
+        // Act
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/refresh", new { refreshToken });
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Refresh_UnknownToken_Returns401()
+    {
+        // Arrange
+        await using var factory = new QuotesApiFactory(sqlServer);
+        using var client = factory.CreateClient();
+
+        // Act
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/refresh", new { refreshToken = "unknown-refresh-token" });
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+
     [Fact]
     public async Task Refresh_ValidToken_RotatesTokensAndNewAccessTokenIsAccepted()
     {

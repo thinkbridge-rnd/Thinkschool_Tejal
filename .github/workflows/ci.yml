@@ -1,0 +1,134 @@
+
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-coverage:
+    name: Build, Test & Coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      MSSQL_IMAGE: mcr.microsoft.com/mssql/server:2022-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Check Docker
+        run: docker info
+
+      - name: Pull SQL Server image
+        run: docker pull "$MSSQL_IMAGE"
+
+      - name: Restore
+        run: |
+          dotnet restore Day3/Piece2/Quotes.Tests.Unit/Quotes.Tests.Unit.csproj
+          dotnet restore Day3/Piece2/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
+          dotnet restore Day3/Piece2/Tests.Domain/Tests.Domain.csproj
+          dotnet restore Day3/Piece2/Tests.Integration/Tests.Integration.csproj
+
+      - name: Build
+        id: build
+        run: |
+          dotnet build Day3/Piece2/Quotes.Tests.Unit/Quotes.Tests.Unit.csproj --no-restore -c Release
+          dotnet build Day3/Piece2/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj --no-restore -c Release
+          dotnet build Day3/Piece2/Tests.Domain/Tests.Domain.csproj --no-restore -c Release
+          dotnet build Day3/Piece2/Tests.Integration/Tests.Integration.csproj --no-restore -c Release
+
+      - name: Quotes unit tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: >
+          dotnet test Day3/Piece2/Quotes.Tests.Unit/Quotes.Tests.Unit.csproj
+          --no-build -c Release
+          --logger "trx;LogFileName=quotes-unit.trx"
+          --results-directory TestResults/quotes-unit
+          --collect:"XPlat Code Coverage"
+
+      - name: Quotes SQL Server integration tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: >
+          dotnet test Day3/Piece2/Quotes.Tests.Integration/Quotes.Tests.Integration.csproj
+          --no-build -c Release
+          --logger "trx;LogFileName=quotes-integration.trx"
+          --results-directory TestResults/quotes-integration
+          --collect:"XPlat Code Coverage"
+
+      - name: Domain tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: >
+          dotnet test Day3/Piece2/Tests.Domain/Tests.Domain.csproj
+          --no-build -c Release
+          --logger "trx;LogFileName=domain.trx"
+          --results-directory TestResults/domain
+          --collect:"XPlat Code Coverage"
+
+      - name: Integration tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: >
+          dotnet test Day3/Piece2/Tests.Integration/Tests.Integration.csproj
+          --no-build -c Release
+          --logger "trx;LogFileName=integration.trx"
+          --results-directory TestResults/integration
+          --collect:"XPlat Code Coverage"
+
+      - name: Install ReportGenerator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          dotnet tool install --global dotnet-reportgenerator-globaltool
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Generate combined coverage report
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          reportgenerator \
+            "-reports:TestResults/**/coverage.cobertura.xml" \
+            "-targetdir:CoverageReport" \
+            "-reporttypes:Html;Cobertura;TextSummary;MarkdownSummaryGithub"
+          cat CoverageReport/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Fails the job if combined line coverage is below the threshold.
+      - name: Enforce minimum line coverage
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          MIN_LINE_COVERAGE: 70
+        run: |
+          python3 - <<'PY'
+          import os, sys, xml.etree.ElementTree as ET
+          rate = float(ET.parse("CoverageReport/Cobertura.xml").getroot().get("line-rate")) * 100
+          minimum = float(os.environ["MIN_LINE_COVERAGE"])
+          print(f"Line coverage: {rate:.1f}% (minimum {minimum:.0f}%)")
+          if rate < minimum:
+              print(f"::error::Line coverage {rate:.1f}% is below the required {minimum:.0f}%")
+              sys.exit(1)
+          PY
+
+      - name: Upload test results and coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-and-coverage
+          path: |
+            TestResults/**/*.trx
+            TestResults/**/coverage.cobertura.xml
+            CoverageReport/**
+          if-no-files-found: warn
