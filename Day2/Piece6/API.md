@@ -84,6 +84,8 @@ Authorization: Bearer <access_token>
 }
 ```
 
+> This test account is created automatically at startup, only when the API runs in the Development environment (the default for `dotnet run` in this project). It is never created in Production or any other environment, and is for local testing only.
+
 **Successful response:** `200 OK`
 
 ```json
