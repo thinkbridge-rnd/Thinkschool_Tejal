@@ -1,6 +1,14 @@
-# EF Core: Tracking vs No-Tracking Queries
+# EF Core: Tracking, Projection and Client-Side Evaluation
 
-This project measures how much EF Core's change tracking costs when we only want to **read** data.
+This project looks at three ways to make EF Core read queries cheaper:
+
+- **Sections 1–8:** skip change tracking with `AsNoTracking()`.
+- **Section 10:** select only the columns we need.
+- **Section 11:** filter in the database, not in our application.
+
+## Tracking vs no-tracking
+
+The benchmark measures how much EF Core's change tracking costs when we only want to **read** data.
 
 **Result:** reading 10,000 rows with `AsNoTracking()` was about **2.89 times faster** and allocated about **58% less memory** than the same query with tracking.
 
@@ -125,7 +133,163 @@ The main question is: **will we modify the entities we just loaded?**
 
 Choose based on what the code needs to do first. The performance gain is a bonus of making the right choice for read-only queries.
 
+## 9. See the SQL that EF Core generates
+
+[AppDbContext.cs](Data/AppDbContext.cs) uses `LogTo(Console.WriteLine)` to print each SQL command.
+
+- **Logging applies only to the fallback database**, `quotes.db`. The benchmark supplies its own options, so its timings are not affected.
+- **Real parameter values appear only in Development.** In any other environment, or if `DOTNET_ENVIRONMENT` is not set, they are shown as `?`.
+
+The queries below are in [QueryDemo.cs](QueryDemo.cs). All SQL was copied from the log of a real run against 10,000 quotes.
+
+## 10. Whole entity vs DTO projection
+
+Suppose we need a list that shows only each quote's `Id` and `Author`.
+
+### Original: load the whole entity
+
+```csharp
+List<Quote> quotes = await context.Quotes
+    .AsNoTracking()
+    .OrderBy(q => q.Id)
+    .ToListAsync();
+```
+
+```sql
+SELECT "q"."Id", "q"."Author", "q"."Text"
+FROM "Quotes" AS "q"
+ORDER BY "q"."Id"
+```
+
+### Projection: load only what the list needs
+
+[QuoteSummaryDto](Dtos/QuoteSummaryDto.cs) contains just those two values.
+
+```csharp
+List<QuoteSummaryDto> quotes = await context.Quotes
+    .OrderBy(q => q.Id)
+    .Select(q => new QuoteSummaryDto(q.Id, q.Author))
+    .ToListAsync();
+```
+
+```sql
+SELECT "q"."Id", "q"."Author"
+FROM "Quotes" AS "q"
+ORDER BY "q"."Id"
+```
+
+### Comparison
+
+Both queries return the same `Id` and `Author` values in the same order.
+
+| | Whole entity | DTO projection |
+|---|---|---|
+| Columns selected | `Id`, `Author`, `Text` | `Id`, `Author` |
+| Rows | 10,000 | 10,000 |
+| Characters of text loaded | 437,798 | 108,894 |
+| Objects created | `Quote` entities | `QuoteSummaryDto` objects |
+
+### Why projection helps
+
+- **Less data is read and transferred.** Leaving out `Text` removed about 75% of the characters loaded.
+- **No entities are created.** EF Core builds the small DTO directly, so no memory is spent on `Text` values that nobody uses.
+- **Nothing is tracked**, because a DTO is not an entity. `AsNoTracking()` is not needed.
+
+`Quote` has only three properties, so here projection removes just one column. That column holds most of the text, which is why the saving is still large. With a wide table or large text and binary columns, projection matters even more. If a page needs every column, it saves little.
+
+## 11. Client-side evaluation
+
+Client-side evaluation means that our application does work the database could have done. Here we need the quotes by one author.
+
+### The mistake: filtering after `ToListAsync()`
+
+```csharp
+List<Quote> allQuotes = await context.Quotes
+    .AsNoTracking()
+    .ToListAsync();
+
+List<Quote> matches = allQuotes
+    .Where(q => q.Author == author)
+    .ToList();
+```
+
+```sql
+SELECT "q"."Id", "q"."Author", "q"."Text"
+FROM "Quotes" AS "q"
+```
+
+**How to spot it:** the SQL has no `WHERE`. `ToListAsync()` runs the query immediately and returns a normal `List<Quote>`. The `Where()` after it is ordinary C# running on that list, so EF Core never sees the filter. `ToList()` and `AsEnumerable()` cause the same problem when they come before the filter.
+
+### The fix: filter before `ToListAsync()`
+
+```csharp
+List<Quote> matches = await context.Quotes
+    .AsNoTracking()
+    .Where(q => q.Author == author)
+    .ToListAsync();
+```
+
+```sql
+SELECT "q"."Id", "q"."Author", "q"."Text"
+FROM "Quotes" AS "q"
+WHERE "q"."Author" = @author
+```
+
+`@author` is a parameter. The log shows `@author='Author 9999'` in Development and `@author='?'` in Production.
+
+### Comparison
+
+| | Filter in memory | Filter in SQL |
+|---|---|---|
+| `WHERE` in the SQL | No | Yes |
+| Rows loaded | 10,000 | 1 |
+| Rows needed | 1 | 1 |
+| Where the filter runs | Our application | The database |
+
+### Performance implications
+
+- **The mistake gets worse as the table grows.** It loads every row each time, even to find one.
+- **With a remote database,** all those rows would also cross the network.
+- **The fix loads only matching rows.** SQLite still has to check every row here, because `Author` has no index. An index could reduce that work too, but only when the filter is in the SQL.
+
+### EF Core does not hide every mistake
+
+EF Core did not choose to filter in memory above. Our code did, by calling `ToListAsync()` too early.
+
+If a server-side `Where()` contains something EF Core cannot translate, it **throws an exception** instead of quietly loading the whole table:
+
+```csharp
+.Where(q => IsLong(q.Text)) // IsLong is our own C# method
+```
+
+```text
+InvalidOperationException: The LINQ expression 'DbSet<Quote>()
+    .Where(q => QueryDemo.IsLong(q.Text))' could not be translated.
+```
+
+(The message is shortened here.) It suggests adding `ToList()` or `AsEnumerable()`, but doing that before the filter brings back the first mistake. It is better to use an expression that EF Core can translate, such as `q.Text.Length > 32`.
+
+The final `Select()` is an exception to this rule: EF Core may run parts of it in our application.
+
+### What we did not measure
+
+This demo counts rows and characters, not time. The milliseconds in the log are not a fair comparison, because each query runs once and the time spent reading the rows is not included.
+
 ## Run it yourself
+
+### SQL demos
+
+```powershell
+cd Day10/Piece1
+$env:DOTNET_ENVIRONMENT = "Development" # show real parameter values
+dotnet run -- --queries                 # sections 10 and 11
+dotnet run -- --sql                     # one simple lookup
+Remove-Item Env:DOTNET_ENVIRONMENT
+```
+
+If `quotes.db` is missing or its table is empty, `--queries` adds 10,000 sample quotes. It never changes existing rows. With fresh data, the whole-entity query loads 437,788 characters instead of 437,798, because one quote had been edited in the database used above.
+
+### Benchmark
 
 ```powershell
 cd Day10/Piece1
