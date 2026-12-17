@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Piece2.Configuration;
 using Piece2.Data;
 using Piece2.Repositories;
 using Piece2.Services;
@@ -17,6 +18,13 @@ public static class InfrastructureExtensions
 
         services.AddDbContext<QuotesDbContext>(options =>
             options.UseSqlite(connectionString));
+
+        // Bound from the configuration pipeline: appsettings.json < appsettings.{Environment}.json
+        // < user secrets (Development) < environment variables. Checked at startup.
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         services.AddScoped<IQuoteRepositories, QuoteRepositories>();
         services.AddScoped<ICollectionRepository, CollectionRepository>();
