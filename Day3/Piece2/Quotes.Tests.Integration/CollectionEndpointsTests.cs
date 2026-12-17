@@ -6,7 +6,8 @@ using Quotes.Tests.Integration.Infrastructure;
 
 namespace Quotes.Tests.Integration;
 
-public class CollectionEndpointsTests
+[Collection(SqlServerCollection.Name)]
+public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
 {
     // ---------- POST /api/collections ----------
 
@@ -14,7 +15,7 @@ public class CollectionEndpointsTests
     public async Task CreateCollection_Writer_Returns201AndCollectionCanBeRead()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -40,7 +41,7 @@ public class CollectionEndpointsTests
     public async Task CreateCollection_AnonymousOrReader_IsRejected(string? email, HttpStatusCode expected)
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = email is null ? null : (await client.LoginAsync(email)).AccessToken;
@@ -59,7 +60,7 @@ public class CollectionEndpointsTests
     public async Task CreateCollection_InvalidName_Returns400ProblemDetails(string name, string detail)
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -84,7 +85,7 @@ public class CollectionEndpointsTests
     public async Task GetCollection_UnknownId_Returns404()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
 
         // Act
@@ -100,7 +101,7 @@ public class CollectionEndpointsTests
     public async Task AddItem_ExistingQuote_Returns204AndRecordsAddedAtFromFakeClock()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -125,7 +126,7 @@ public class CollectionEndpointsTests
     public async Task AddItem_QuoteAlreadyInCollection_Returns409ProblemDetails()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -154,7 +155,7 @@ public class CollectionEndpointsTests
     public async Task AddItem_UnknownCollectionOrQuote_Returns404(bool collectionExists, bool quoteExists)
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -178,7 +179,7 @@ public class CollectionEndpointsTests
     public async Task RemoveItem_ItemInCollection_Returns204AndCollectionIsEmpty()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -202,7 +203,7 @@ public class CollectionEndpointsTests
     public async Task RemoveItem_QuoteNotInCollection_Returns404ProblemDetails()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
@@ -227,7 +228,7 @@ public class CollectionEndpointsTests
     public async Task RemoveItem_WithoutToken_Returns401()
     {
         // Arrange
-        await using var factory = new QuotesApiFactory();
+        await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
 
         // Act
