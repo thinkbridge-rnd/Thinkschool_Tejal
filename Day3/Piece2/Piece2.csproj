@@ -9,10 +9,10 @@
   </PropertyGroup>
 
  <ItemGroup>
-    <Compile Remove="Tests/**;Tests.Domain/**;Tests.Integration/**" />
-    <Content Remove="Tests/**;Tests.Domain/**;Tests.Integration/**" />
-    <None Remove="Tests/**;Tests.Domain/**;Tests.Integration/**" />
-    <EmbeddedResource Remove="Tests/**;Tests.Domain/**;Tests.Integration/**" />
+    <Compile Remove="Tests/**;Tests.Domain/**;Tests.Integration/**;Quotes.Tests.Unit/**" />
+    <Content Remove="Tests/**;Tests.Domain/**;Tests.Integration/**;Quotes.Tests.Unit/**" />
+    <None Remove="Tests/**;Tests.Domain/**;Tests.Integration/**;Quotes.Tests.Unit/**" />
+    <EmbeddedResource Remove="Tests/**;Tests.Domain/**;Tests.Integration/**;Quotes.Tests.Unit/**" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />

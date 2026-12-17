@@ -80,7 +80,7 @@ public static class AuthEndpoints
             QuotesDbContext db,
             IRefreshTokenService refreshTokenService,
             IJwtTokenService tokenService,
-            IClock clock,
+            RefreshTokenRotation rotation,
             IConfiguration configuration,
             [FromServices] ILoggerFactory loggerFactory,
             CancellationToken ct) =>
@@ -91,8 +91,6 @@ public static class AuthEndpoints
 
             await using var transaction =
                 await db.Database.BeginTransactionAsync(ct);
-
-            var now = clock.UtcNow;
 
             // 1. Hash the incoming refresh token.
             var tokenHash =
@@ -105,33 +103,31 @@ public static class AuthEndpoints
             if (storedToken is null)
                 return Results.Unauthorized();
 
-            // 3. Detect reuse of an already-replaced token.
-            if (storedToken.RevokedAt is not null)
+            // 3. Detect reuse of an already-replaced token, then check revocation and expiry.
+            var state = rotation.Evaluate(storedToken);
+
+            if (state == RefreshTokenState.ReuseDetected)
             {
-                if (storedToken.ReplacedByToken is not null)
-                {
-                    var familyTokens = await db.RefreshTokens
-                        .Where(t => t.FamilyId == storedToken.FamilyId)
-                        .ToListAsync(ct);
+                var familyTokens = await db.RefreshTokens
+                    .Where(t => t.FamilyId == storedToken.FamilyId)
+                    .ToListAsync(ct);
 
-                    foreach (var token in familyTokens)
-                        token.Revoke(now);
+                rotation.RevokeFamily(familyTokens);
 
-                    await db.SaveChangesAsync(ct);
-                    await transaction.CommitAsync(ct);
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
 
-                    logger.LogWarning(
-                        "SECURITY EVENT: Refresh token reuse detected. " +
-                        "UserId: {UserId}, FamilyId: {FamilyId}",
-                        storedToken.UserId,
-                        storedToken.FamilyId);
-                }
+                logger.LogWarning(
+                    "SECURITY EVENT: Refresh token reuse detected. " +
+                    "UserId: {UserId}, FamilyId: {FamilyId}",
+                    storedToken.UserId,
+                    storedToken.FamilyId);
 
                 return Results.Unauthorized();
             }
 
-            // 4. Check expiration.
-            if (storedToken.ExpiresAt <= now)
+            // 4. Revoked (e.g. logged out) or expired.
+            if (state != RefreshTokenState.Active)
                 return Results.Unauthorized();
 
             // 5. Find the user.
@@ -149,15 +145,9 @@ public static class AuthEndpoints
             var newRefreshTokenHash =
                 refreshTokenService.HashToken(newRefreshToken);
 
-            // 7. Revoke the old token and record its replacement.
-            storedToken.Revoke(now, newRefreshTokenHash);
-
-            // 8. Save the new token in the same family.
-            var newTokenRecord = new RefreshToken(
-                newRefreshTokenHash,
-                user.Id,
-                now.AddDays(7),
-                storedToken.FamilyId);
+            // 7. Revoke the old token, record its replacement and
+            // 8. issue the new token in the same family.
+            var newTokenRecord = rotation.Rotate(storedToken, newRefreshTokenHash);
 
             db.RefreshTokens.Add(newTokenRecord);
 
