@@ -12,6 +12,12 @@
  <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:11.0</ContainerBaseImage>
   </PropertyGroup>
 
+  <!-- Container only: the app user cannot write to /app, so keep the SQLite file in /tmp.
+       Not a secret. Jwt__SecretKey is never set here; pass it at docker run. -->
+  <ItemGroup>
+    <ContainerEnvironmentVariable Include="ConnectionStrings__Quotes" Value="Data Source=/tmp/quotes.db" />
+  </ItemGroup>
+
  <ItemGroup>
     <Compile Remove="Tests/**;Tests.Domain/**;Tests.Integration/**;Quotes.Tests.Unit/**;Quotes.Tests.Integration/**;Piece2.Migrations.SqlServer/**" />
     <Content Remove="Tests/**;Tests.Domain/**;Tests.Integration/**;Quotes.Tests.Unit/**;Quotes.Tests.Integration/**;Piece2.Migrations.SqlServer/**" />
