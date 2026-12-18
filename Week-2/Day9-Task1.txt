@@ -1,0 +1,194 @@
+1)
+Dirty Read:
+Session 1:
+--DROP TABLE IF EXISTS IsolationDemo;
+--CREATE TABLE IsolationDemo(
+--	Id INT PRIMARY KEY,
+--	Category VARCHAR(15),
+--	Amount INT 
+--)
+
+--INSERT INTO IsolationDemo
+--VALUES
+--(1, 'Technology', 1000),
+--(2, 'Technology', 2000),
+--(3, 'Technology', 3000);
+
+BEGIN TRANSACTION;
+
+UPDATE IsolationDemo
+SET AMOUNT=500
+WHERE ID=1;
+
+Session 2:
+
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+BEGIN TRANSACTION;
+
+SELECT * FROM IsolationDemo;
+
+COMMIT;
+
+1	Technology	500
+2	Technology	2000
+3	Technology	3000
+
+Session 2:
+
+ROLLBACK TRANSACTION;
+
+Session1:
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+BEGIN TRANSACTION;
+
+SELECT * FROM IsolationDemo;
+
+COMMIT;
+
+1	Technology	1000
+2	Technology	2000
+3	Technology	3000
+
+//Session 1 reading the data that has rollback by the Session2.
+
+Prevent this Anomaly: READ COMMITEED
+
+Session 1:
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+
+BEGIN TRANSACTION;
+
+SELECT * FROM IsolationDemo;
+
+COMMIT;
+
+Session 1 waits because Session 2 holds an exclusive lock.
+
+2) Non-Repeatable Read:
+
+1) Session 1:
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+
+BEGIN TRANSACTION;
+
+SELECT Amount
+FROM IsolationDemo
+WHERE Id = 1;
+
+1000
+
+2)Session 2:
+BEGIN TRANSACTION
+
+UPDATE IsolationDemo
+SET Amount=500
+WHERE Id=1;
+
+COMMIT;
+
+Session 1:
+SELECT Amount
+FROM IsolationDemo
+WHERE Id = 1;
+
+COMMIT;
+
+500
+
+Prevent this Anomaly:REPEATABLE READ
+Session 1:
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+
+BEGIN TRANSACTION;
+
+SELECT * FROM IsolationDemo;
+
+Session 2:
+BEGIN TRANSACTION
+
+UPDATE IsolationDemo
+SET Amount=500
+WHERE Id=1;
+
+COMMIT;
+
+Session 2's UPDATE will wait because Session 1 holds a shared lock on the row.
+Session 1:
+SELECT Amount
+FROM IsolationDemo
+WHERE Id = 1;
+
+COMMIT;
+500
+
+3) Phantom Read:
+
+Session 1:
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+
+BEGIN TRANSACTION;
+
+SELECT * FROM IsolationDemo
+WHERE Category='Technology';
+
+Session 2:
+
+BEGIN TRANSACTION; 
+
+INSERT INTO IsolationDemo
+VALUES(4,'Technology',4000);
+
+COMMIT;
+
+BEGIN TRANSACTION
+
+SELECT * FROM IsolationDemo;
+
+COMMIT;
+
+1	Technology	500
+2	Technology	2000
+3	Technology	3000
+4	Technology	4000
+
+Prevent this Anomaly:SERIALIZABLE
+Session 1:
+
+SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
+
+BEGIN TRANSACTION;
+
+SELECT * FROM IsolationDemo
+WHERE Category='Technology';
+
+Session 2:
+BEGIN TRANSACTION
+
+INSERT INTO IsolationDemo
+VALUES(4,'Technology',4000);
+
+COMMIT;
+
+Session 2's INSERT will wait because SERIALIZABLE protects the range of rows matching Session 1's query.
+
+Session1:
+BEGIN TRANSACTION;
+SELECT *
+FROM IsolationDemo
+WHERE Category=’Technology’
+
+1	Technology	500
+2	Technology	2000
+3	Technology	3000
+4	Technology	4000
+Anomaly	Lowest isolation level that prevents it
+Dirty Read	READ COMMITTED
+Non-Repeatable Read	REPEATABLE READ
+Phantom Read	SERIALIZABLE
+
+
+
+
+
