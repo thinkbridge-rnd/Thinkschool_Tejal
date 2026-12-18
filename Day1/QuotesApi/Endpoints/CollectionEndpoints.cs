@@ -11,6 +11,7 @@ public static class CollectionEndpoints
     {
         var group = app.MapGroup("/api/collections");
 
+        //create a new collection
         group.MapPost("/", async (
             CreateCollectionRequest request,
             ICollectionRepository repository,
@@ -29,6 +30,7 @@ public static class CollectionEndpoints
         .Produces<CollectionResponse>(StatusCodes.Status201Created)
         .ProducesProblem(StatusCodes.Status400BadRequest);
 
+        //get a collection by ID
         group.MapGet("/{id:guid}", async (
             Guid id,
             ICollectionRepository repository,
@@ -46,6 +48,7 @@ public static class CollectionEndpoints
         .Produces<CollectionResponse>()
         .Produces(StatusCodes.Status404NotFound);
 
+        //add a quote to a collection
         group.MapPost("/{id:guid}/items", async (
             Guid id,
             AddCollectionItemRequest request,
@@ -78,6 +81,7 @@ public static class CollectionEndpoints
         .Produces(StatusCodes.Status404NotFound)
         .ProducesProblem(StatusCodes.Status409Conflict);
 
+        //remove a quote from a collection
         group.MapDelete("/{id:guid}/items/{quoteId:guid}", async (
             Guid id,
             Guid quoteId,

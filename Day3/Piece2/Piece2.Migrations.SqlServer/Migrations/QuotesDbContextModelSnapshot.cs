@@ -16,7 +16,7 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209142728_InitialSqlServer";
+    public override string LastMigrationId => "20261214092029_AddQuoteTagAndCategory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -60,6 +60,13 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("nvarchar(max)");
 
+                b.Property<string>("Category")
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<DateTime?>("CreatedAt")
+                    .HasColumnType("datetime2");
+
                 b.Property<string>("CreatedBy")
                     .HasMaxLength(200)
                     .HasColumnType("nvarchar(200)");
@@ -68,6 +75,10 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("bit")
                     .HasDefaultValue(false);
+
+                b.Property<string>("Tag")
+                    .HasMaxLength(50)
+                    .HasColumnType("nvarchar(50)");
 
                 b.Property<string>("Text")
                     .IsRequired()

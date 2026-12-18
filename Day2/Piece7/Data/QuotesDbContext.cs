@@ -22,29 +22,29 @@ public class QuotesDbContext(DbContextOptions<QuotesDbContext> options) : DbCont
             .HasDefaultValue(false);
 
         modelBuilder.Entity<RefreshToken>(entity =>
-{
-    entity.ToTable("RefreshTokens");
+        {
+            entity.ToTable("RefreshTokens");
 
-    entity.HasKey(token => token.Id);
+            entity.HasKey(token => token.Id);
 
-    entity.Property(token => token.Token)
-        .IsRequired();
+            entity.Property(token => token.Token)
+            .IsRequired();
 
-    entity.HasIndex(token => token.Token)
-        .IsUnique();
+            entity.HasIndex(token => token.Token)
+            .IsUnique();
 
-    entity.Property(token => token.UserId)
-        .IsRequired();
+            entity.Property(token => token.UserId)
+            .IsRequired();
 
-    entity.HasOne<User>()
-        .WithMany()
-        .HasForeignKey(token => token.UserId)
-        .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(token => token.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
 
-    entity.Property(token => token.ExpiresAt)
-        .IsRequired();
+            entity.Property(token => token.ExpiresAt)
+            .IsRequired();
 
-    entity.HasIndex(token => token.FamilyId);
+            entity.HasIndex(token => token.FamilyId);
 });
 
         modelBuilder.Entity<Collection>(collection =>

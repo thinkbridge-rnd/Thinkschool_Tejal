@@ -302,7 +302,7 @@ public sealed class QuoteAuthorizationTests : IAsyncLifetime
         (await _authorization.AuthorizeAsync(user, quote, Policies.QuoteOwnerOrAdmin)).Succeeded;
 
     private static Quote QuoteBy(string? createdBy) =>
-        ((QuoteCreationResult.Success)Quote.Create("Author", "Text", createdBy)).Value;
+        ((QuoteCreationResult.Success)Quote.Create("Author", "Text", createdBy, DateTime.UnixEpoch)).Value;
 
     private static ClaimsPrincipal EntraUser(string[] roles, string issuer = EntraIssuer)
     {

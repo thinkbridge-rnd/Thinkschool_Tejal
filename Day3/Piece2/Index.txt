@@ -1,0 +1,44 @@
+1)
+1]Clustered Index On Quotes(Id)DDL:--
+    CREATE CLUSTERED INDEX IX_Quotes_ID --ON Quotes(Id); 
+    --GO  
+    --EXEC sp_helpindex "Quotes"
+
+2]Query:
+    SET STATISTICS IO ON;
+    GO  SELECT * FROM Quotes WHERE Id=555; 
+    GO
+
+3]
+    a)Before Logical-reads:Table 'Quotes'. Scan count 1, logical reads 632, physical reads 26, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+    b)After Logical-reads:Table 'Quotes'. Scan count 1, logical reads 3, physical reads 3, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+ 
+2)
+1]Non-Clustered Index on Quotes(Author)DDL:
+    CREATE NONCLUSTERED INDEX IX_QuotesNC_Author ON Quotes(Author); GO
+
+2]Query:
+    SET STATISTICS IO ON; 
+    GO  
+    SELECT * FROM Quotes WHERE Author='Author 500'; GO 
+
+3] 
+    a)Before Logical-read: Table 'Quotes'. Scan count 1, logical reads 664, physical reads 3, page server reads 0, read-ahead reads 482, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+    b) After Logical-reads: (100 rows affected) Table 'Quotes'. Scan count 1, logical reads 319, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0. 
+
+3)
+1]Non-Clustered Index on Quotes(Category)DDL: 
+    --CREATE NONCLUSTERED INDEX IX_Quotes_Categor ON Quotes(Category); 
+    GO
+
+2]Query: 
+    SET STATISTICS IO ON;
+    GO
+    SELECT *
+    FROM Quotes
+    WHERE Category='Category 5';
+    GO
+3)
+a)Before Logical-read: Table 'Quotes'. Scan count 1, logical reads 664, physical reads 3, page server reads 0, read-ahead reads 482, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+b)After Logical-read: Table 'Quotes'. Scan count 1, logical reads 4, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.
+

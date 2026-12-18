@@ -8,7 +8,7 @@ namespace Piece6.Services;
 public sealed class JwtTokenService : IJwtTokenService
 {
     private readonly IClock _clock;
-    private readonly SigningCredentials _signingCredentials;
+    private readonly SigningCredentials _signingCredentials;// Used to sign the JWT token with the secret key
     private readonly string _issuer;
     private readonly string _audience;
     private readonly TimeSpan _expiry;
@@ -17,8 +17,8 @@ public sealed class JwtTokenService : IJwtTokenService
     {
         _clock = clock;
 
-        var secretKey = configuration["Jwt:SecretKey"]
-            ?? throw new InvalidOperationException("JWT secret key is missing.");
+            var secretKey = configuration["Jwt:SecretKey"]
+                ?? throw new InvalidOperationException("JWT secret key is missing.");
 
         var keyBytes = Convert.FromBase64String(secretKey);
 

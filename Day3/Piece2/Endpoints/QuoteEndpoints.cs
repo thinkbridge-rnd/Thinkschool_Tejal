@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Piece2.Authorization;
 using Piece2.Models;
 using Piece2.Repositories;
+using Piece2.Services;
 
 namespace Piece2.Endpoints;
 
@@ -78,6 +79,7 @@ public static class QuoteEndpoints
             ClaimsPrincipal user,
             CallerIdentity callerIdentity,
             IQuoteRepositories repository,
+            IClock clock,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -92,7 +94,8 @@ public static class QuoteEndpoints
             var creationResult = Quote.Create(
                 request.Author,
                 request.Text,
-                createdBy);
+                createdBy,
+                clock.UtcNow.UtcDateTime);
 
             if (creationResult is QuoteCreationResult.Failure failure)
                 return Results.ValidationProblem(

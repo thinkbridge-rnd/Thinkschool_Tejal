@@ -5,10 +5,14 @@ namespace Tests.Domain;
 
 public class QuoteTests
 {
+    // Fixed creation time passed to Create, as the endpoint passes IClock's UTC time.
+    private static readonly DateTime CreatedAt =
+        new(2026, 12, 14, 9, 30, 15, 123, DateTimeKind.Utc);
+
     [Fact]
     public void Create_ValidValues_ReturnsTrimmedQuoteWithGeneratedId()
     {
-        var result = Quote.Create("  Ada Lovelace  ", "  A useful quote.  ", createdBy: null);
+        var result = Quote.Create("  Ada Lovelace  ", "  A useful quote.  ", createdBy: null, CreatedAt);
 
         var quote = result.Should()
             .BeOfType<QuoteCreationResult.Success>()
@@ -26,7 +30,7 @@ public class QuoteTests
         var result = Quote.Create(
             $" {new string('a', 200)} ",
             $"\n{new string('b', 1000)}\t",
-            createdBy: null);
+            createdBy: null, CreatedAt);
 
         var quote = result.Should()
             .BeOfType<QuoteCreationResult.Success>()
@@ -42,7 +46,7 @@ public class QuoteTests
     [InlineData("  ")]
     public void Create_EmptyOrWhitespaceAuthor_ReturnsFailure(string? author)
     {
-        var result = Quote.Create(author, "Valid text", createdBy: null);
+        var result = Quote.Create(author, "Valid text", createdBy: null, CreatedAt);
 
         result.Should().Be(
             new QuoteCreationResult.Failure(
@@ -52,7 +56,7 @@ public class QuoteTests
     [Fact]
     public void Create_AuthorExceeding200Characters_ReturnsFailure()
     {
-        var result = Quote.Create(new string('a', 201), "Valid text", createdBy: null);
+        var result = Quote.Create(new string('a', 201), "Valid text", createdBy: null, CreatedAt);
 
         result.Should().Be(
             new QuoteCreationResult.Failure(
@@ -65,7 +69,7 @@ public class QuoteTests
     [InlineData("  ")]
     public void Create_EmptyOrWhitespaceText_ReturnsFailure(string? text)
     {
-        var result = Quote.Create("Valid author", text, createdBy: null);
+        var result = Quote.Create("Valid author", text, createdBy: null, CreatedAt);
 
         result.Should().Be(
             new QuoteCreationResult.Failure(
@@ -75,7 +79,7 @@ public class QuoteTests
     [Fact]
     public void Create_TextExceeding1000Characters_ReturnsFailure()
     {
-        var result = Quote.Create("Valid author", new string('a', 1001), createdBy: null);
+        var result = Quote.Create("Valid author", new string('a', 1001), createdBy: null, CreatedAt);
 
         result.Should().Be(
             new QuoteCreationResult.Failure(
@@ -96,7 +100,7 @@ public class QuoteTests
     public void SoftDelete_SetsIsDeleted()
     {
         var quote = ((QuoteCreationResult.Success)
-            Quote.Create("Valid author", "Valid text", createdBy: null)).Value;
+            Quote.Create("Valid author", "Valid text", createdBy: null, CreatedAt)).Value;
 
         quote.SoftDelete();
 
@@ -107,7 +111,7 @@ public class QuoteTests
 
     private static Quote NewQuote(string? createdBy = Creator) =>
         ((QuoteCreationResult.Success)
-            Quote.Create("Original author", "Original text", createdBy)).Value;
+            Quote.Create("Original author", "Original text", createdBy, CreatedAt)).Value;
 
     [Fact]
     public void Create_WithCreator_StoresCreatedBy()
@@ -167,6 +171,55 @@ public class QuoteTests
 
         quote.Id.Should().Be(originalId);
         quote.CreatedBy.Should().Be(Creator);
+    }
+
+    [Fact]
+    public void Create_StoresGivenCreatedAtExactly()
+    {
+        var quote = NewQuote();
+
+        quote.CreatedAt.Should().Be(CreatedAt);
+        quote.CreatedAt!.Value.Kind.Should().Be(DateTimeKind.Utc);
+    }
+
+    [Fact]
+    public void CreatedAt_HasNoPublicSetter()
+    {
+        var setter = typeof(Quote)
+            .GetProperty(nameof(Quote.CreatedAt))!
+            .GetSetMethod();
+
+        setter.Should().BeNull();
+    }
+
+    [Fact]
+    public void Update_ValidValues_PreservesCreatedAt()
+    {
+        var quote = NewQuote();
+
+        quote.Update("New author", "New text");
+
+        quote.CreatedAt.Should().Be(CreatedAt);
+    }
+
+    [Fact]
+    public void Update_InvalidValues_PreservesCreatedAt()
+    {
+        var quote = NewQuote();
+
+        quote.Update(author: null, "Valid text");
+
+        quote.CreatedAt.Should().Be(CreatedAt);
+    }
+
+    [Fact]
+    public void SoftDelete_PreservesCreatedAt()
+    {
+        var quote = NewQuote();
+
+        quote.SoftDelete();
+
+        quote.CreatedAt.Should().Be(CreatedAt);
     }
 
     [Theory]

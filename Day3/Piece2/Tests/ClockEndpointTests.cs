@@ -224,7 +224,7 @@ sealed class ExistingQuoteRepository(Guid existingQuoteId) : IQuoteRepositories
 
         return id == existingQuoteId
             ? ((QuoteCreationResult.Success)
-                Quote.Create("Existing author", "Existing text", createdBy: null)).Value
+                Quote.Create("Existing author", "Existing text", createdBy: null, DateTime.UnixEpoch)).Value
             : null;
     }
 

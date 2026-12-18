@@ -39,3 +39,5 @@ public class QuotesDbContext(DbContextOptions<QuotesDbContext> options) : DbCont
         });
     }
 }
+
+

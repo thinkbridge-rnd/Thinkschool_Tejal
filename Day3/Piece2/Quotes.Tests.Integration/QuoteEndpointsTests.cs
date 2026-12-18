@@ -131,6 +131,7 @@ public class QuoteEndpointsTests(SqlServerContainerFixture sqlServer)
         stored.Author.Should().Be("Ada Lovelace");
         stored.Text.Should().Be("Imagination is the discovering faculty.");
         stored.CreatedBy.Should().Be($"internal:{creatorId}");
+        stored.CreatedAt.Should().Be(factory.Clock.UtcNow.UtcDateTime);
     }
 
     [Fact]

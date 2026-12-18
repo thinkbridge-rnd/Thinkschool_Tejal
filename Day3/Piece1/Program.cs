@@ -88,7 +88,7 @@ string[] entraIssuers = entraEnabled
     [
         $"https://login.microsoftonline.com/{entraTenantId}/v2.0",
         $"https://sts.windows.net/{entraTenantId}/"
-    ]
+    ]   
     : [];
 
 // v2.0 access tokens carry the Client ID as aud, v1.0 tokens the Application ID URI.
@@ -102,7 +102,7 @@ const string EntraRequiredScope = "access_as_user";
 // Configure JWT authentication.
 builder.Services
     .AddAuthentication("Smart")
-.AddPolicyScheme("Smart", "Select JWT scheme", options =>
+    .AddPolicyScheme("Smart", "Select JWT scheme", options =>
 {
     // Reads (without validating) the token's iss claim only to choose a scheme;
     // the selected scheme performs full signature, issuer, audience and lifetime validation.
