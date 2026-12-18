@@ -35,6 +35,12 @@ public static class PerformanceEndpoints
 
             return Results.Ok(result);
         });
+
+        // Optimized: one SQL query for all authors and their quotes (no per-author loop),
+        // streamed: the JSON array is written author by author as rows are read.
+        group.MapGet("/author/fast", (IAuthorRepositories authorRepo, CancellationToken ct) =>
+            Results.Ok(authorRepo.StreamAuthorsWithQuotesAsync(ct)));
+
          group.MapGet("/quotes/by-date", async (
     DateTime startDate,
     DateTime endDate,

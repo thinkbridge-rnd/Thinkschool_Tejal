@@ -30,6 +30,9 @@ public class QuotesDbContext(DbContextOptions<QuotesDbContext> options) : DbCont
                 .HasForeignKey(q => q.AuthorId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Supports range filters such as /api/performance/quotes/by-date.
+            quote.HasIndex(q => q.CreatedAt);
         });
     }
 }
