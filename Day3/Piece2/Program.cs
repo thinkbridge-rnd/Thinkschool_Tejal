@@ -187,6 +187,7 @@ builder.Services
     })
     .AddJwtBearer("Entra", options =>
 {
+   
     // Signing keys are discovered from the tenant's OpenID Connect metadata.
     options.Authority =
         $"https://login.microsoftonline.com/{entraTenantId}/v2.0";
@@ -228,6 +229,8 @@ builder.Services
     };
 });
 
+ builder.Services.AddEntraBackchannel("Entra");
+ 
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("EntraOnly", policy =>
