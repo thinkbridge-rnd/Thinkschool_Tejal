@@ -1,5 +1,6 @@
 """Exercise Collection endpoints and the legacy migration using an isolated SQLite database."""
 
+import base64
 import concurrent.futures
 import contextlib
 import json
@@ -19,9 +20,11 @@ PROJECT = Path(__file__).resolve().parent.parent
 DLL = PROJECT / "bin" / "Debug" / "net11.0" / "Piece6.dll"
 
 
-def request(base, method, path, body=None):
+def request(base, method, path, body=None, token=None):
     data = None if body is None else json.dumps(body).encode()
     headers = {} if body is None else {"Content-Type": "application/json"}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=15) as response:
@@ -71,6 +74,10 @@ def main():
     if not DLL.exists():
         raise RuntimeError("Build the API before running this test.")
 
+    # Set once for this process so every server restart uses the same signing key.
+    if not os.environ.get("Jwt__SecretKey"):
+        os.environ["Jwt__SecretKey"] = base64.b64encode(os.urandom(32)).decode()
+
     with tempfile.TemporaryDirectory(prefix="quotes-collections-test-") as directory:
         database = Path(directory) / "legacy.db"
         with contextlib.closing(sqlite3.connect(database)) as db:
@@ -104,6 +111,18 @@ def main():
                     base, "GET", "/api/quotes/00000000-0000-0000-0000-0000FFFFFFFF"), 200)
                 assert negative["author"] == "Negative ID"
 
+                valid_quote = {"author": "Valid author", "text": "Valid text"}
+                expect(request(base, "POST", "/api/quotes", valid_quote), 401)
+                expect(request(base, "DELETE", f"/api/quotes/{legacy_id}"), 401)
+                expect(request(base, "POST", "/api/quotes", valid_quote, "not-a-jwt"), 401)
+                expect(request(base, "DELETE", f"/api/quotes/{legacy_id}", token="not-a-jwt"), 401)
+
+                credentials = {"email": "test@example.com", "password": "Test@12345"}
+                expect(request(base, "POST", "/api/auth/login",
+                               {**credentials, "password": "wrong-password"}), 401)
+                token = expect(request(
+                    base, "POST", "/api/auth/login", credentials), 200)["access_token"]
+
                 invalid_quote_requests = [
                     ({"author": "  ", "text": "Valid text"}, "Author"),
                     ({"author": "a" * 201, "text": "Valid text"}, "Author"),
@@ -112,7 +131,7 @@ def main():
                 ]
                 for body, field in invalid_quote_requests:
                     errors = expect(
-                        request(base, "POST", "/api/quotes", body), 400)
+                        request(base, "POST", "/api/quotes", body, token), 400)
                     assert field in errors["errors"]
 
                 created_quote = expect(request(
@@ -120,12 +139,12 @@ def main():
                     {
                         "author": f" {'A' * 200} ",
                         "text": f"\n{'T' * 1000}\t",
-                    }), 201)
+                    }, token), 201)
                 quote_id = created_quote["id"]
                 assert created_quote["author"] == "A" * 200
                 assert created_quote["text"] == "T" * 1000
                 expect(request(base, "GET", f"/api/quotes/{quote_id}"), 200)
-                expect(request(base, "DELETE", f"/api/quotes/{quote_id}"), 204)
+                expect(request(base, "DELETE", f"/api/quotes/{quote_id}", token=token), 204)
                 expect(request(base, "GET", f"/api/quotes/{quote_id}"), 404)
                 quote_page = expect(
                     request(base, "GET", "/api/quotes/?page=1&size=100"), 200)
@@ -179,7 +198,7 @@ def main():
                 quote_ids = []
                 for index in range(51):
                     quote = expect(request(base, "POST", "/api/quotes",
-                                           {"author": "Test", "text": f"Quote {index}"}), 201)
+                                           {"author": "Test", "text": f"Quote {index}"}, token), 201)
                     quote_ids.append(quote["id"])
                 for quote_id in quote_ids[:49]:
                     expect(request(base, "POST", path + "/items", {"quoteId": quote_id}), 204)
@@ -204,7 +223,7 @@ def main():
                 process = None
                 process, base = start_server(database, log)
                 assert len(expect(request(base, "GET", path), 200)["items"]) == 50
-                print("PASS: quote validation and soft deletion, collection creation, "
+                print("PASS: authentication, quote validation and soft deletion, collection creation, "
                       "name validation, add/remove, duplicate, 50-item limit, concurrency, "
                       "legacy migration, restart persistence")
             except Exception:
