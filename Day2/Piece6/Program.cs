@@ -1,10 +1,13 @@
 
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Piece6.Data;
 using Piece6.Endpoints;
 using Piece6.Extensions;
 using Piece6.Middleware;
+using Piece6.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -58,5 +61,21 @@ app.MapCollectionEndpoints();
 
 await app.ApplyMigrationsAsync(app.Lifetime.ApplicationStopping);
 
+// Create the documented test user in the Development environment only.
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<QuotesDbContext>();
+
+    const string email = "test@example.com";
+
+    if (!await db.Users.AnyAsync(user => user.Email == email))
+    {
+        db.Users.Add(new User(
+            email, BCrypt.Net.BCrypt.HashPassword("Test@12345")));
+
+        await db.SaveChangesAsync();
+    }
+}
 
 app.Run();

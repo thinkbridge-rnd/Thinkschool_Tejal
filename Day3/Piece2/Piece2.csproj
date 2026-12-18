@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <RootNamespace>Piece2</RootNamespace>
@@ -6,11 +6,17 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>81325311-0813-420c-9262-44c59417ed5a</UserSecretsId>
       <ContainerRepository>quotes-api</ContainerRepository>
     <ContainerImageTag>0.1.0</ContainerImageTag>
  <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:11.0</ContainerBaseImage>
-    <UserSecretsId>a6234d6d-9e8d-465b-bd37-298a645a0d6d</UserSecretsId>
   </PropertyGroup>
+
+  <!-- Container only: the app user cannot write to /app, so keep the SQLite file in /tmp.
+       Not a secret. Jwt__SecretKey is never set here; pass it at docker run. -->
+  <ItemGroup>
+    <ContainerEnvironmentVariable Include="ConnectionStrings__Quotes" Value="Data Source=/tmp/quotes.db" />
+  </ItemGroup>
 
  <ItemGroup>
     <Compile Remove="Tests/**;Tests.Domain/**;Tests.Integration/**;Quotes.Tests.Unit/**;Quotes.Tests.Integration/**;Piece2.Migrations.SqlServer/**" />
