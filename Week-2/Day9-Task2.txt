@@ -1,0 +1,111 @@
+
+Day 9: Task 2
+
+Session 1:
+--CREATE TABLE Accounts(
+--	Id INT PRIMARY KEY,
+--	AccountName VARCHAR(25),
+--	Balance INT
+--);
+
+--INSERT INTO Accounts(Id,AccountName,Balance)
+--VALUES
+--(1,'Account A',1000),
+--(2,'Account B',2000);
+
+--SELECT * FROM Accounts;
+
+BEGIN TRANSACTION;
+
+--Resource A
+UPDATE Accounts
+SET Balance =Balance+100
+WHERE Id=1;
+
+WAITFOR DELAY '00:00:10'
+
+--Resource B
+UPDATE Accounts
+SET Balance=Balance+100
+WHERE Id=2;
+
+COMMIT TRANSACTION;
+
+(1 row affected)
+
+(1 row affected)
+
+Completion time: 2026-12-16T12:33:05.5438425+05:30
+
+Session 2:
+
+BEGIN TRANSACTION;
+
+--Resource B
+UPDATE Accounts
+SET Balance =Balance+200
+WHERE Id=2;
+
+WAITFOR DELAY '00:00:10'
+
+--Resource A
+
+UPDATE Accounts 
+SET Balance=Balance+200
+WHERE Id=1;
+
+COMMIT TRANSACTION;
+
+(1 row affected)
+Msg 1205, Level 13, State 51, Line 31
+Transaction (Process ID 78) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+
+Completion time: 2026-12-16T12:33:05.5438425+05:30
+
+ 
+We will resolve the deadlock using consistent lock ordering:
+so we will fix Session 2 order to same as Session 1:
+BEGIN TRANSACTION;
+
+--Resource A
+UPDATE Accounts
+SET Balance =Balance+200
+WHERE Id=1;
+
+WAITFOR DELAY '00:00:10'
+
+--Resource B
+
+UPDATE Accounts 
+SET Balance=Balance+200
+WHERE Id=2;
+
+COMMIT TRANSACTION;
+
+Output for Both queries:
+Session 1:
+(1 row affected)
+
+(1 row affected)
+
+Completion time: 2026-12-16T12:53:43.7577584+05:30
+
+Session 2:
+(1 row affected)
+
+(1 row affected)
+
+Completion time: 2026-12-16T12:53:53.7898824+05:30
+
+Result:
+1	Account A	1500
+2	Account B	2500
+Why it works: It works because both transactions acquire locks in the same order, preventing circular waiting and therefore avoiding this deadlock.
+	
+
+
+
+
+
+
+
