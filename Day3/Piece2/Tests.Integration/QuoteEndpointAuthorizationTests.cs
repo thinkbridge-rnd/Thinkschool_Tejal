@@ -185,6 +185,61 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
         (await response.Content.ReadAsStringAsync()).Should().Contain("Author");
     }
 
+    [Fact]
+    public async Task Post_WriteTokenWithoutOwnerIdentity_Returns403_AndSavesNothing()
+    {
+        // Valid signature and quotes.write, but no "sub": there is no creator to record.
+        var token = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().WriteToken(
+            new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(
+                issuer: "Piece2",
+                audience: "QuotesApi",
+                claims: [new System.Security.Claims.Claim("scope", "quotes.write")],
+                notBefore: DateTime.UtcNow.AddMinutes(-1),
+                expires: DateTime.UtcNow.AddMinutes(5),
+                signingCredentials: new Microsoft.IdentityModel.Tokens.SigningCredentials(
+                    new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(_signingKey),
+                    Microsoft.IdentityModel.Tokens.SecurityAlgorithms.HmacSha256)));
+
+        var before = await QuoteCount();
+
+        // An invalid body still gets 403: the identity check runs before validation.
+        (await Send(HttpMethod.Post, "/api/quotes", token, NewQuoteBody()))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Post, "/api/quotes", token, new { author = "", text = "" }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        (await QuoteCount()).Should().Be(before);
+    }
+
+    [Fact]
+    public async Task Post_ResponseBody_KeepsQuoteJsonContract()
+    {
+        var expectedCreatedAt = new DateTimeOffset(2026, 12, 14, 4, 0, 15, 123, TimeSpan.Zero);
+        _clock.Set(expectedCreatedAt);
+
+        var response = await Send(HttpMethod.Post, "/api/quotes", _creatorToken,
+            new { author = "  Ada Lovelace  ", text = "  Imagination is the discovering faculty.  " });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var body = json.RootElement;
+
+        // The full entity shape the endpoint has always returned; createdBy stays hidden.
+        body.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
+            "id", "author", "text", "isDeleted", "createdAt", "tag", "category");
+
+        var id = body.GetProperty("id").GetGuid();
+        response.Headers.Location!.ToString().Should().Be($"/api/quotes/{id}");
+        body.GetProperty("author").GetString().Should().Be("Ada Lovelace");
+        body.GetProperty("text").GetString().Should().Be("Imagination is the discovering faculty.");
+        body.GetProperty("isDeleted").GetBoolean().Should().BeFalse();
+        body.GetProperty("createdAt").GetDateTimeOffset().Should().Be(expectedCreatedAt);
+        body.GetProperty("tag").ValueKind.Should().Be(JsonValueKind.Null);
+        body.GetProperty("category").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
     // ---------- PUT ----------
 
     [Fact]
@@ -598,6 +653,13 @@ public sealed class QuoteEndpointAuthorizationTests : IAsyncLifetime
         await WithDb(async db =>
             createdAt = (await db.Quotes.AsNoTracking().SingleAsync(q => q.Id == id)).CreatedAt);
         return createdAt;
+    }
+
+    private async Task<int> QuoteCount()
+    {
+        var count = 0;
+        await WithDb(async db => count = await db.Quotes.CountAsync());
+        return count;
     }
 
     private async Task<string> OwnerKey(string email)

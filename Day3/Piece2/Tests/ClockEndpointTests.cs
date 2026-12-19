@@ -47,6 +47,10 @@ AssertLifetime<IQuoteRepositories>(
     builder.Services, ServiceLifetime.Scoped);
 AssertLifetime<ICollectionRepository>(
     builder.Services, ServiceLifetime.Scoped);
+AssertLifetime<Piece2.Commands.CreateQuoteCommandHandler>(
+    builder.Services, ServiceLifetime.Scoped);
+AssertLifetime<Piece2.Queries.LatestQuotesQueryHandler>(
+    builder.Services, ServiceLifetime.Scoped);
 AssertLifetime<ExceptionHandlingMiddleware>(
     builder.Services, ServiceLifetime.Transient);
 

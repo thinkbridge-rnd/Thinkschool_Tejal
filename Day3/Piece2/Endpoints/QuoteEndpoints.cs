@@ -3,9 +3,10 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Piece2.Authorization;
+using Piece2.Commands;
 using Piece2.Models;
+using Piece2.Queries;
 using Piece2.Repositories;
-using Piece2.Services;
 
 namespace Piece2.Endpoints;
 
@@ -74,43 +75,61 @@ public static class QuoteEndpoints
             });
         });
 
+        // Read side (CQRS): screen-specific Latest Quotes feed. Public, like the other GETs.
+        group.MapGet("/latest", async (
+            int? page,
+            int? size,
+            LatestQuotesQueryHandler handler,
+            CancellationToken ct) =>
+        {
+            var query = new LatestQuotesQuery(
+                page ?? LatestQuotesQuery.DefaultPage,
+                size ?? LatestQuotesQuery.DefaultSize);
+
+            var errors = query.Validate();
+
+            if (errors.Count > 0)
+                return Results.ValidationProblem(errors);
+
+            return Results.Ok(await handler.HandleAsync(query, ct));
+        });
+
         group.MapPost("/", async (
             CreateQuoteRequest request,
             ClaimsPrincipal user,
-            CallerIdentity callerIdentity,
-            IQuoteRepositories repository,
-            IClock clock,
+            CreateQuoteCommandHandler handler,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var logger = loggerFactory.CreateLogger("Piece2.Endpoints.QuoteEndpoints");
 
-            // The creator always comes from the validated token, never from the body.
-            var createdBy = callerIdentity.GetOwnerKey(user);
+            var result = await handler.HandleAsync(
+                new CreateQuoteCommand(request.Author, request.Text), user, ct);
 
-            if (createdBy is null)
-                return Results.Forbid();
+            switch (result)
+            {
+                case CreateQuoteResult.OwnerUnavailable:
+                    return Results.Forbid();
 
-            var creationResult = Quote.Create(
-                request.Author,
-                request.Text,
-                createdBy,
-                clock.UtcNow.UtcDateTime);
+                case CreateQuoteResult.Invalid invalid:
+                    return Results.ValidationProblem(
+                        GetCreationErrors(invalid.Error));
 
-            if (creationResult is QuoteCreationResult.Failure failure)
-                return Results.ValidationProblem(
-                    GetCreationErrors(failure.Error));
+                case CreateQuoteResult.Created created:
+                    var quote = created.Quote;
 
-            var quote = ((QuoteCreationResult.Success)creationResult).Value;
+                    logger.LogInformation(
+                        "Created quote {QuoteId} by {Author}",
+                        quote.Id, quote.Author);
 
-            await repository.AddAsync(quote, ct);
+                    return Results.Created(
+                        $"/api/quotes/{quote.Id}", quote);
 
-            logger.LogInformation(
-                "Created quote {QuoteId} by {Author}",
-                quote.Id, quote.Author);
+                default:
+                    throw new InvalidOperationException(
+                        $"Unexpected create quote result: {result.GetType().Name}.");
+            }
 
-            return Results.Created(
-                $"/api/quotes/{quote.Id}", quote);
         }).RequireAuthorization(Policies.QuotesWrite);
 
 
