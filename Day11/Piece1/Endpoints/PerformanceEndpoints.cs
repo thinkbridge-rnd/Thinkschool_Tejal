@@ -41,6 +41,11 @@ public static class PerformanceEndpoints
         group.MapGet("/author/fast", (IAuthorRepositories authorRepo, CancellationToken ct) =>
             Results.Ok(authorRepo.StreamAuthorsWithQuotesAsync(ct)));
 
+        // Dapper counterpart of /author/fast for benchmarking: same SQL, same streamed
+        // response, run with Dapper's unbuffered reader on the DbContext's connection.
+        group.MapGet("/author/dapper", (IAuthorDapperRepositories authorRepo, CancellationToken ct) =>
+            Results.Ok(authorRepo.StreamAuthorsWithQuotesAsync(ct)));
+
          group.MapGet("/quotes/by-date", async (
     DateTime startDate,
     DateTime endDate,

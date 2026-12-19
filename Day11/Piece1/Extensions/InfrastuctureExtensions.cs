@@ -30,6 +30,7 @@ public static class InfrastructureExtensions
 
         services.AddScoped<IQuoteRepositories, QuoteRepositories>();
         services.AddScoped<IAuthorRepositories, AuthorRepositories>();
+        services.AddScoped<IAuthorDapperRepositories, AuthorDapperRepositories>();
 
         return services;
     }
