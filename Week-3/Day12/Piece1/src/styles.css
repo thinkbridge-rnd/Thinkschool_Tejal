@@ -45,3 +45,10 @@ aside h2 { margin: 0 0 0.25rem; font-size: 1.1rem; }
 .detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
 .detail dt { color: #57606a; }
 .detail dd { margin: 0; }
+.app-nav { display: flex; gap: 1rem; margin-right: auto; }
+.browser { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+@media (max-width: 800px) { .browser { grid-template-columns: 1fr; } }
+.browser h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+.browser-items { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.browser-item { display: grid; gap: 0.15rem; width: 100%; text-align: left; padding: 0.6rem 0.8rem; }
+.browser-item.selected { border-color: #0969da; box-shadow: inset 3px 0 0 #0969da; }

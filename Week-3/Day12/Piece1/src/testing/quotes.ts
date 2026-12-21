@@ -1,4 +1,4 @@
-import { Quote, QuotePage } from '../app/features/quotes/models/quote';
+import { Quote, PagedQuotes } from '../app/features/quotes/models/quote';
 
 /** Test data shaped exactly like the Day3/Piece2 JSON (camelCase, GUID ids). */
 export function makeQuote(n: number, overrides: Partial<Quote> = {}): Quote {
@@ -14,7 +14,7 @@ export function makeQuote(n: number, overrides: Partial<Quote> = {}): Quote {
   };
 }
 
-export function makePage(page: number, size: number, totalCount: number, items?: Quote[]): QuotePage {
+export function makePage(page: number, size: number, totalCount: number, items?: Quote[]): PagedQuotes {
   const totalPages = Math.ceil(totalCount / size);
   const start = (page - 1) * size;
   const count = Math.max(0, Math.min(size, totalCount - start));
