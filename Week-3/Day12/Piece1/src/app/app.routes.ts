@@ -12,5 +12,10 @@ export const routes: Routes = [
     title: 'Quote',
     loadComponent: () => import('./features/quotes/components/quote-detail').then((m) => m.QuoteDetail),
   },
+  {
+    path: 'browse',
+    title: 'Browse quotes',
+    loadComponent: () => import('./features/quotes/components/quote-browser').then((m) => m.QuoteBrowser),
+  },
   { path: '**', redirectTo: 'quotes' },
 ];

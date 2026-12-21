@@ -84,7 +84,7 @@ Validation (`Quote.Validate`): author 1–200 and text 1–1000 characters, **me
 ```
 src/app/
   app.config.ts                     providers: zoneless CD, router (input binding), HttpClient + interceptor
-  app.routes.ts                     /quotes (list), /quotes/:id (detail), both lazy-loaded
+  app.routes.ts                     /quotes (manage), /quotes/:id (detail), /browse (list + detail), all lazy-loaded
   app.ts / app.html                 shell: header + login panel + <router-outlet>
   core/
     auth/auth.service.ts            in-memory session (signals), login/logout
@@ -98,6 +98,7 @@ src/app/
     components/quote-list.ts/.html  list page: paging, filter, delete-with-confirm, create form
     components/quote-form.ts        reactive create form, mirrors backend validation
     components/quote-detail.ts      single quote (selected via route id)
+    components/quote-browser.ts     read-only list + detail side by side; switchMap drops stale responses
 src/environments/                   apiBaseUrl per build configuration
 src/testing/quotes.ts               test data shaped like the real API JSON
 ```

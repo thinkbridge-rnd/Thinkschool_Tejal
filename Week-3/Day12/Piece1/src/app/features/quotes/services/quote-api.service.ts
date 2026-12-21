@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { API_BASE_URL } from '../../../core/http/api-base-url';
-import { CreateQuoteRequest, Quote, QuotePage } from '../models/quote';
+import { CreateQuoteRequest, Quote, PagedQuotes } from '../models/quote';
 
 /** HTTP access to /api/quotes. Auth headers are added by authInterceptor. */
 @Injectable({ providedIn: 'root' })
@@ -10,10 +10,10 @@ export class QuoteApiService {
   private readonly http = inject(HttpClient);
   private readonly quotesUrl = `${inject(API_BASE_URL)}/quotes`;
 
-  getPage(page: number, size: number): Observable<QuotePage> {
+  getPage(page: number, size: number): Observable<PagedQuotes> {
     const params = new HttpParams().set('page', page).set('size', size);
     return this.http
-      .get<QuotePage>(this.quotesUrl, { params })
+      .get<PagedQuotes>(this.quotesUrl, { params })
       .pipe(map((result) => ({ ...result, items: result.items.map(normalizeQuote) })));
   }
 

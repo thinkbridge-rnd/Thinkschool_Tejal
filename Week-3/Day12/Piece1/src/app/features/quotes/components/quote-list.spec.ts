@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { authInterceptor } from '../../../core/auth/auth.interceptor';
 import { makePage, makeQuote } from '../../../../testing/quotes';
-import { QuotePage } from '../models/quote';
+import { PagedQuotes } from '../models/quote';
 import { PAGE_SIZE_STORAGE_KEY, QuoteList } from './quote-list';
 
 describe('QuoteList', () => {
@@ -36,7 +36,7 @@ describe('QuoteList', () => {
     return httpMock.expectOne((r) => r.method === 'GET' && r.urlWithParams === `/api/quotes?page=${page}&size=${size}`);
   }
 
-  async function respond(req: TestRequest, body: QuotePage): Promise<void> {
+  async function respond(req: TestRequest, body: PagedQuotes): Promise<void> {
     req.flush(body);
     await fixture.whenStable();
   }

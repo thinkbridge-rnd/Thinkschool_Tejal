@@ -20,7 +20,7 @@ export interface Quote {
 }
 
 /** Envelope of GET /api/quotes?page=&size= */
-export interface QuotePage {
+export interface PagedQuotes {
   readonly page: number;
   readonly size: number;
   readonly totalCount: number;
