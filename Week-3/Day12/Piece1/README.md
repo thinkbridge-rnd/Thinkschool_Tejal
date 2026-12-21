@@ -38,7 +38,7 @@ which is defined in `Day3/Piece2/Data/DevelopmentUserSeeder.cs` and is not repea
 ### 2. Start the frontend
 
 ```bash
-cd Day12/AngularQuotes
+cd Week-3/Day12/Piece1
 npm install
 npm start          # ng serve → http://localhost:4200
 ```
