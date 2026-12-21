@@ -1,0 +1,292 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { authInterceptor } from '../../../core/auth/auth.interceptor';
+import { makePage, makeQuote } from '../../../../testing/quotes';
+import { PagedQuotes } from '../models/quote';
+import { PAGE_SIZE_STORAGE_KEY, QuoteList } from './quote-list';
+
+describe('QuoteList', () => {
+  let fixture: ComponentFixture<QuoteList>;
+  let el: HTMLElement;
+  let httpMock: HttpTestingController;
+
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [QuoteList],
+      providers: [
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpMock.verify());
+
+  function create(): void {
+    fixture = TestBed.createComponent(QuoteList);
+    el = fixture.nativeElement;
+  }
+
+  function expectPageRequest(page: number, size: number): TestRequest {
+    return httpMock.expectOne((r) => r.method === 'GET' && r.urlWithParams === `/api/quotes?page=${page}&size=${size}`);
+  }
+
+  async function respond(req: TestRequest, body: PagedQuotes): Promise<void> {
+    req.flush(body);
+    await fixture.whenStable();
+  }
+
+  const text = (selector: string) => el.querySelector(selector)?.textContent?.trim() ?? '';
+  const button = (label: string) =>
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes(label)) as HTMLButtonElement;
+  const quoteCards = () => el.querySelectorAll('[data-testid="quote"]');
+
+  it('shows the loading state, then renders id, author and text of each quote', async () => {
+    create();
+    const req = expectPageRequest(1, 10);
+    await fixture.whenStable();
+    expect(el.querySelector('[data-testid="loading"]')).not.toBeNull();
+
+    await respond(req, makePage(1, 10, 3));
+
+    expect(el.querySelector('[data-testid="loading"]')).toBeNull();
+    expect(quoteCards().length).toBe(3);
+    const first = quoteCards()[0].textContent!;
+    expect(first).toContain('Quote text 1');
+    expect(first).toContain('Author 1');
+    expect(first).toContain(makeQuote(1).id);
+    expect(text('[data-testid="range"]')).toBe('Showing 1–3 of 3 quotes');
+  });
+
+  it('shows the empty state when the API returns no quotes', async () => {
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 0));
+
+    expect(text('[data-testid="empty"]')).toContain('No quotes yet');
+    expect(text('[data-testid="page-info"]')).toBe('No pages');
+    expect(button('Next').disabled).toBe(true);
+    expect(button('Previous').disabled).toBe(true);
+  });
+
+  it('shows an error with Retry when the API is unreachable, and recovers on retry', async () => {
+    create();
+    expectPageRequest(1, 10).error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    await fixture.whenStable();
+
+    expect(text('[data-testid="load-error"]')).toContain('Cannot reach the server');
+    expect(el.querySelector('[data-testid="loading"]')).toBeNull();
+
+    button('Retry').click();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 2));
+    expect(el.querySelector('[data-testid="load-error"]')).toBeNull();
+    expect(quoteCards().length).toBe(2);
+  });
+
+  it('recomputes the filtered list when the searchTerm signal changes', async () => {
+    create();
+    await respond(
+      expectPageRequest(1, 10),
+      makePage(1, 10, 3, [
+        makeQuote(1, { author: 'Ada Lovelace', text: 'Imagination is the discovering faculty.' }),
+        makeQuote(2, { author: 'Grace Hopper', text: 'Ships are safe in harbour.' }),
+        makeQuote(3, { author: 'Alan Kay', text: 'The best way to predict the future is to invent it.' }),
+      ]),
+    );
+    const search = el.querySelector('input[type="search"]') as HTMLInputElement;
+
+    search.value = 'HOPPER';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(quoteCards().length).toBe(1);
+    expect(quoteCards()[0].textContent).toContain('Grace Hopper');
+
+    search.value = 'future'; // matches on text, not author
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(quoteCards().length).toBe(1);
+    expect(quoteCards()[0].textContent).toContain('Alan Kay');
+
+    search.value = 'nothing-matches';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(text('[data-testid="empty"]')).toContain('No quotes on this page match');
+
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(quoteCards().length).toBe(3);
+  });
+
+  it('recomputes the filtered list when the quotes signal changes and the search term does not', async () => {
+    create();
+    await respond(
+      expectPageRequest(1, 10),
+      makePage(1, 10, 20, [makeQuote(1, { author: 'Grace Hopper' }), makeQuote(2, { author: 'Ada Lovelace' })]),
+    );
+    const search = el.querySelector('input[type="search"]') as HTMLInputElement;
+    search.value = 'hopper';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(quoteCards().length).toBe(1);
+
+    // Only the quotes signal changes (next page arrives); the existing term is reapplied automatically.
+    button('Next').click();
+    await respond(
+      expectPageRequest(2, 10),
+      makePage(2, 10, 20, [
+        makeQuote(11, { author: 'Grace Hopper', text: 'A ship in port is safe.' }),
+        makeQuote(12, { author: 'grace hopper', text: 'It is easier to ask forgiveness.' }),
+        makeQuote(13, { author: 'Alan Kay' }),
+      ]),
+    );
+    expect(search.value).toBe('hopper');
+    expect(quoteCards().length).toBe(2);
+    expect(quoteCards()[0].textContent).toContain('A ship in port is safe.');
+  });
+
+  it('disables Previous on the first page and Next on the last page', async () => {
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 25));
+    expect(text('[data-testid="page-info"]')).toBe('Page 1 of 3');
+    expect(button('Previous').disabled).toBe(true);
+    expect(button('Next').disabled).toBe(false);
+
+    button('Last').click();
+    await respond(expectPageRequest(3, 10), makePage(3, 10, 25));
+    expect(text('[data-testid="page-info"]')).toBe('Page 3 of 3');
+    expect(text('[data-testid="range"]')).toBe('Showing 21–25 of 25 quotes');
+    expect(button('Next').disabled).toBe(true);
+    expect(button('Previous').disabled).toBe(false);
+
+    button('Previous').click();
+    await respond(expectPageRequest(2, 10), makePage(2, 10, 25));
+    expect(text('[data-testid="page-info"]')).toBe('Page 2 of 3');
+  });
+
+  it('resets to page 1 when the page size changes and persists it to localStorage (effect)', async () => {
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 25));
+    button('Next').click();
+    await respond(expectPageRequest(2, 10), makePage(2, 10, 25));
+
+    const select = el.querySelector('select') as HTMLSelectElement;
+    select.value = '20';
+    select.dispatchEvent(new Event('change'));
+    await respond(expectPageRequest(1, 20), makePage(1, 20, 25));
+
+    expect(text('[data-testid="page-info"]')).toBe('Page 1 of 2');
+    expect(localStorage.getItem(PAGE_SIZE_STORAGE_KEY)).toBe('20');
+  });
+
+  it('starts with the stored page size, ignoring invalid stored values', async () => {
+    localStorage.setItem(PAGE_SIZE_STORAGE_KEY, '5');
+    create();
+    await respond(expectPageRequest(1, 5), makePage(1, 5, 1));
+    fixture.destroy();
+
+    localStorage.setItem(PAGE_SIZE_STORAGE_KEY, '1000');
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 1));
+  });
+
+  it('asks for confirmation before deleting, and cancel sends nothing', async () => {
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 2));
+
+    button('Delete').click();
+    await fixture.whenStable();
+    expect(text('.actions span')).toContain('Delete this quote?');
+
+    button('Cancel').click();
+    await fixture.whenStable();
+    expect(button('Yes, delete')).toBeUndefined();
+    httpMock.expectNone((r) => r.method === 'DELETE');
+  });
+
+  it('deletes after confirmation, shows success and reloads', async () => {
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 2));
+    const id = makeQuote(1).id;
+
+    button('Delete').click();
+    await fixture.whenStable();
+    button('Yes, delete').click();
+    await fixture.whenStable();
+    expect(button('Deleting').disabled).toBe(true);
+
+    httpMock.expectOne(`/api/quotes/${id}`).flush(null, { status: 204, statusText: 'No Content' });
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 1, [makeQuote(2)]));
+
+    expect(text('[data-testid="notice"]')).toContain('Deleted the quote by Author 1');
+    expect(quoteCards().length).toBe(1);
+  });
+
+  it('explains a 403 delete failure without reloading or leaving the button stuck', async () => {
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 1));
+
+    button('Delete').click();
+    await fixture.whenStable();
+    button('Yes, delete').click();
+    httpMock.expectOne(`/api/quotes/${makeQuote(1).id}`).flush(null, { status: 403, statusText: 'Forbidden' });
+    await fixture.whenStable();
+
+    expect(text('[data-testid="notice"]')).toContain('only delete quotes you created');
+    expect(button('Delete').disabled).toBe(false);
+  });
+
+  it('explains a 401 delete failure', async () => {
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 1));
+    button('Delete').click();
+    await fixture.whenStable();
+    button('Yes, delete').click();
+    httpMock.expectOne(`/api/quotes/${makeQuote(1).id}`).flush(null, { status: 401, statusText: 'Unauthorized' });
+    await fixture.whenStable();
+    expect(text('[data-testid="notice"]')).toContain('Log in to delete');
+  });
+
+  it('steps back a page when the last quote of the last page was deleted', async () => {
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 11));
+    button('Next').click();
+    await respond(expectPageRequest(2, 10), makePage(2, 10, 11));
+
+    const lastId = makeQuote(11).id;
+    button('Delete').click();
+    await fixture.whenStable();
+    button('Yes, delete').click();
+    httpMock.expectOne(`/api/quotes/${lastId}`).flush(null, { status: 204, statusText: 'No Content' });
+
+    // Page 2 is now past the end: the component must fall back to page 1 instead of showing "empty".
+    expectPageRequest(2, 10).flush({ page: 2, size: 10, totalCount: 10, totalPages: 1, items: [] });
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 10));
+
+    expect(text('[data-testid="page-info"]')).toBe('Page 1 of 1');
+    expect(quoteCards().length).toBe(10);
+  });
+
+  it('falls back to page 1 with the empty state when nothing is left at all', async () => {
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 11));
+    button('Next').click();
+    await respond(expectPageRequest(2, 10), makePage(2, 10, 11));
+
+    button('Delete').click();
+    await fixture.whenStable();
+    button('Yes, delete').click();
+    httpMock.expectOne(`/api/quotes/${makeQuote(11).id}`).flush(null, { status: 204, statusText: 'No Content' });
+
+    // Meanwhile everything else was deleted elsewhere: totalPages is 0.
+    expectPageRequest(2, 10).flush({ page: 2, size: 10, totalCount: 0, totalPages: 0, items: [] });
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 0));
+
+    expect(text('[data-testid="empty"]')).toContain('No quotes yet');
+    expect(button('Previous').disabled).toBe(true);
+  });
+});

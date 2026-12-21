@@ -1,0 +1,94 @@
+<section class="layout">
+  <div class="list">
+    <div class="toolbar">
+      <input
+        type="search"
+        placeholder="Filter this page by author or text"
+        aria-label="Filter quotes"
+        [value]="searchTerm()"
+        (input)="updateSearch($any($event.target).value)"
+      />
+      <label>
+        Per page
+        <select [value]="pageSize()" (change)="changePageSize($any($event.target).value)" aria-label="Quotes per page">
+          @for (size of pageSizeOptions; track size) {
+            <option [value]="size" [selected]="size === pageSize()">{{ size }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (notice(); as n) {
+      <p [class]="n.kind === 'success' ? 'success' : 'error'" role="status" data-testid="notice">
+        {{ n.text }}
+        @if (n.quoteId) {
+          <a [routerLink]="['/quotes', n.quoteId]">View it</a>
+        }
+      </p>
+    }
+
+    @switch (status()) {
+      @case ('loading') {
+        <p class="muted" data-testid="loading" aria-busy="true">Loading quotes…</p>
+      }
+      @case ('error') {
+        <div class="error" role="alert" data-testid="load-error">
+          <p>{{ loadError()?.message }}</p>
+          <button type="button" (click)="load()">Retry</button>
+        </div>
+      }
+      @default {
+        <p class="muted" data-testid="range">{{ rangeInfo() }}</p>
+        <ul class="quotes">
+          @for (quote of visibleQuotes(); track quote.id) {
+            <li class="quote" data-testid="quote">
+              <blockquote>“{{ quote.text }}”</blockquote>
+              <p class="author">— {{ quote.author }}</p>
+              <p class="meta">
+                <code title="Quote id">{{ quote.id }}</code>
+                @if (quote.createdAt) {
+                  · {{ quote.createdAt | date: 'medium' }}
+                }
+                @if (quote.category) {
+                  · {{ quote.category }}
+                }
+              </p>
+              <div class="actions">
+                <a [routerLink]="['/quotes', quote.id]">View</a>
+                @if (confirmingDeleteId() === quote.id) {
+                  <span>Delete this quote?</span>
+                  <button type="button" class="danger" (click)="confirmDelete(quote)" [disabled]="deletingId() !== null">
+                    {{ deletingId() === quote.id ? 'Deleting…' : 'Yes, delete' }}
+                  </button>
+                  <button type="button" (click)="cancelDelete()" [disabled]="deletingId() !== null">Cancel</button>
+                } @else {
+                  <button type="button" (click)="requestDelete(quote.id)" [disabled]="deletingId() !== null">Delete</button>
+                }
+              </div>
+            </li>
+          } @empty {
+            <li class="muted" data-testid="empty">
+              @if (quotes().length === 0) {
+                No quotes yet. Add the first one!
+              } @else {
+                No quotes on this page match “{{ searchTerm() }}”.
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+
+    <nav class="pager" aria-label="Pagination">
+      <button type="button" (click)="goToPage(1)" [disabled]="!hasPrevious() || status() === 'loading'">« First</button>
+      <button type="button" (click)="goToPage(page() - 1)" [disabled]="!hasPrevious() || status() === 'loading'">‹ Previous</button>
+      <span data-testid="page-info">{{ pageInfo() }}</span>
+      <button type="button" (click)="goToPage(page() + 1)" [disabled]="!hasNext() || status() === 'loading'">Next ›</button>
+      <button type="button" (click)="goToPage(totalPages())" [disabled]="!hasNext() || status() === 'loading'">Last »</button>
+    </nav>
+  </div>
+
+  <aside>
+    <app-quote-form (created)="onCreated($event)" />
+  </aside>
+</section>
