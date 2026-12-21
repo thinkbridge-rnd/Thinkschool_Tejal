@@ -160,6 +160,86 @@ it does show up, because the event itself schedules change detection. That is wh
   inside DOM events (typing, submit), or alongside a signal write that refreshes the same component
   (for example `submitting.set(false)` in `finalize`).
 
+## Verification Log
+
+The Angular application was tested against the actual ASP.NET Core .NET 11 Quotes API in `Day3/Piece2`, running locally at `http://localhost:5103`.
+
+### 1. API integration verified
+
+The frontend uses the following real backend endpoints:
+
+| Endpoint | Verification |
+|---|---|
+| `GET /api/quotes?page={page}&size={size}` | Loaded paginated quotes and displayed `author`, `text`, and pagination information. |
+| `GET /api/quotes/{guid}` | Used for retrieving an individual quote. |
+| `POST /api/quotes` | Verified quote creation with a user having `quotes.write` permission. |
+| `DELETE /api/quotes/{guid}` | Verified deletion and the backend's ownership/permission enforcement. |
+| `POST /api/auth/login` | Verified login using the actual `{ email, password }` request and token response. |
+
+The frontend uses the actual quote fields: `id`, `author`, `text`, `isDeleted`, `createdAt`, `tag`, and `category`.
+
+### 2. States and edge cases exercised
+
+| Scenario | What I checked | Result |
+|---|---|---|
+| Initial loading | Quotes load from the running backend. | Passed |
+| Normal list | Quote author and text render correctly. | Passed |
+| Search by author | Matching quotes are displayed. | Passed |
+| Search by quote text | Matching quote text is found. | Passed |
+| Computed signal: `searchTerm` | Changing the search signal recalculates `visibleQuotes`. | Passed |
+| Computed signal: `quotes` | Updating the quote collection recalculates `visibleQuotes`. | Passed |
+| No search matches | Empty state is displayed when no quotes match. | Passed |
+| Clear search | Clearing the search restores the list. | Passed |
+| Pagination | Moving between pages loads the correct results. | Passed |
+| Backend unavailable | Stopping the backend displays an API-unavailable message and Retry option. | Passed |
+| Backend recovery | Restarting the backend and selecting Retry loads quotes again. | Passed |
+| Create authorization | Unauthenticated creation is rejected; a user with `quotes.write` can create a quote. | Passed |
+| Delete | A deleted quote disappears after the list reloads. | Passed |
+
+### 3. Concrete bug caught and fixed
+
+**SQLite timestamp timezone assumption**
+
+Some timestamps returned by the backend did not include an explicit timezone suffix. Treating these values directly as JavaScript dates could produce inconsistent time interpretation.
+
+I corrected this in `QuoteApiService` using `normalizeQuote()`, which appends `Z` when a timestamp has no timezone information. This makes the frontend interpret those timestamps consistently as UTC.
+
+Two additional edge cases were handled:
+
+- The development proxy can return an empty 500 response when the backend is unavailable. The frontend now displays an API-unavailable state and provides a Retry action.
+- If deleting the last quote on a later page leaves that page empty, the list moves back to the last valid page.
+
+### 4. Build and unit test results
+
+| Check | Result |
+|---|---|
+| Production build (`npm run build`) | Successful |
+| Unit tests (`npm test -- --watch=false`) | 7 test files passed |
+| Total unit tests | 52 passed, 0 failed |
+| Zoneless configuration | `provideZonelessChangeDetection()` verified |
+| Zone.js dependency | Not installed |
+| Browser integration checks | Passed against the running backend |
+
+### 5. API contract change impact
+
+The frontend depends on the backend's JSON response structure and field names.
+
+Examples of changes that would require frontend updates:
+
+- **`author` renamed to `authorName`:** Update the TypeScript model, search logic, and template bindings.
+- **`text` renamed to `content`:** Quote display and text search would stop working until updated.
+- **`id` changed or removed:** `track quote.id`, quote identification, detail routing, and delete operations could break.
+- **Pagination envelope changes:** Renaming `items`, `totalCount`, or `totalPages` would affect list loading and pagination.
+- **Endpoint path changes:** API requests would fail until the service URL or environment configuration is updated.
+- **Login response changes:** Renaming `access_token` would break Bearer-token authentication for protected operations.
+- **Validation rule changes:** Client-side validation limits would need to be synchronized with backend validation.
+
+The unit tests use fixtures shaped like the real API response. They verify frontend behavior but do not independently detect changes in the running backend contract. Real-API verification is therefore important.
+
+### Verification conclusion
+
+The application was exercised against the real Quotes API, including list loading, search reactivity, pagination, empty results, backend failure and recovery, authentication, and protected operations. The production build succeeded and all 52 unit tests passed.
+
 ## What would break if the backend contract changed
 
 | Backend change | Effect on this app |
