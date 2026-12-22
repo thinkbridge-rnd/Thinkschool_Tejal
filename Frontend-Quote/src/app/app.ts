@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { LoginPanel } from './core/auth/login-panel';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, LoginPanel],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, LoginPanel],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

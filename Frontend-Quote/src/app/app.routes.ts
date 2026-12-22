@@ -13,6 +13,18 @@ export const routes: Routes = [
     loadComponent: () => import('./features/quotes/components/quote-detail').then((m) => m.QuoteDetail),
   },
   {
+    path: 'create/reactive',
+    title: 'Original form (Reactive Forms)',
+    data: { variant: 'reactive' },
+    loadComponent: () => import('./features/quotes/components/create-quote-page').then((m) => m.CreateQuotePage),
+  },
+  {
+    path: 'create/signal',
+    title: 'Signal form (preview API)',
+    data: { variant: 'signal' },
+    loadComponent: () => import('./features/quotes/components/create-quote-page').then((m) => m.CreateQuotePage),
+  },
+  {
     path: 'browse',
     title: 'Browse quotes',
     loadComponent: () => import('./features/quotes/components/quote-browser').then((m) => m.QuoteBrowser),
