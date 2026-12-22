@@ -47,8 +47,11 @@ input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #cf222
 .quote .meta { margin: 0; font-size: 0.85rem; color: #57606a; }
 .actions { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
 .pager { display: flex; gap: 0.5rem; align-items: center; justify-content: center; margin-top: 1rem; }
-aside form { display: grid; gap: 0.35rem; background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 1rem; }
-aside h2 { margin: 0 0 0.25rem; font-size: 1.1rem; }
+aside form, .create-page form { display: grid; gap: 0.35rem; background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 1rem; }
+aside h2, .create-page h2 { margin: 0 0 0.25rem; font-size: 1.1rem; }
+/* Create-form comparison pages (Original / Signal): one form in a narrow column. */
+.create-page { max-width: 420px; }
+.form-state { margin: 0; font-size: 0.85rem; }
 .muted { color: #57606a; }
 .field-error { margin: 0; color: #cf222e; font-size: 0.85rem; }
 .error { color: #cf222e; background: #ffebe9; border: 1px solid #ffcecb; border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; }
@@ -57,7 +60,9 @@ aside h2 { margin: 0 0 0.25rem; font-size: 1.1rem; }
 .detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
 .detail dt { color: #57606a; }
 .detail dd { margin: 0; }
-.app-nav { display: flex; gap: 1rem; margin-right: auto; }
+.app-nav { display: flex; flex-wrap: wrap; gap: 1rem; margin-right: auto; }
+/* Current page: bold and no underline, so it does not rely on colour alone. */
+.app-nav a.active { font-weight: 600; text-decoration: none; color: #1f2328; }
 .browser { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 @media (max-width: 800px) { .browser { grid-template-columns: 1fr; } }
 .browser h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
