@@ -289,4 +289,28 @@ describe('QuoteList', () => {
     expect(text('[data-testid="empty"]')).toContain('No quotes yet');
     expect(button('Previous').disabled).toBe(true);
   });
+
+  it('shows the created-quote notice without a second live announcement (QuoteForm announces it)', async () => {
+    create();
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 0));
+
+    for (const [selector, value] of [['#author', 'Ada'], ['#text', 'Hello']]) {
+      const input = el.querySelector(selector) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    const createdQuote = makeQuote(1, { author: 'Ada', text: 'Hello' });
+    httpMock.expectOne((r) => r.method === 'POST' && r.url === '/api/quotes').flush(createdQuote, { status: 201, statusText: 'Created' });
+    await respond(expectPageRequest(1, 10), makePage(1, 10, 1, [createdQuote]));
+
+    const notice = el.querySelector('[data-testid="notice"]')!;
+    expect(notice.textContent).toContain('Added a quote by Ada');
+    expect(notice.hasAttribute('role')).toBe(false);
+    // Exactly one announcement of the success, from the form's status region.
+    const announcements = Array.from(el.querySelectorAll('[role="status"]')).map((r) => r.textContent?.trim());
+    expect(announcements).toEqual(['Quote by Ada added.']);
+  });
 });
