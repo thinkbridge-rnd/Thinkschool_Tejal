@@ -15,6 +15,8 @@ interface Notice {
   readonly kind: 'success' | 'error';
   readonly text: string;
   readonly quoteId?: string;
+  /** True when another live region already announced it (QuoteForm announces its own success). */
+  readonly silent?: boolean;
 }
 
 export const PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const;
@@ -190,7 +192,8 @@ export class QuoteList {
 
   protected onCreated(quote: Quote): void {
     // The API orders by GUID, so the new quote can land on any page: link to it directly.
-    this.notice.set({ kind: 'success', text: `Added a quote by ${quote.author}.`, quoteId: quote.id });
+    // Visible confirmation with a link; QuoteForm's status region already announced it.
+    this.notice.set({ kind: 'success', text: `Added a quote by ${quote.author}.`, quoteId: quote.id, silent: true });
     this.load();
   }
 }

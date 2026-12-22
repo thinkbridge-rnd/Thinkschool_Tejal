@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  inject,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, ValidatorFn } from '@angular/forms';
 import { finalize } from 'rxjs';
@@ -18,6 +29,11 @@ export function trimmedText(maxLength: number): ValidatorFn {
   };
 }
 
+type QuoteField = 'author' | 'text';
+
+/** DOM order of the fields: focus goes to the first invalid one. */
+const FIELD_ORDER: readonly QuoteField[] = ['author', 'text'];
+
 @Component({
   selector: 'app-quote-form',
   imports: [ReactiveFormsModule],
@@ -30,28 +46,55 @@ export function trimmedText(maxLength: number): ValidatorFn {
       }
 
       <label for="author">Author</label>
-      <input id="author" formControlName="author" />
-      @if (form.controls.author.touched && form.controls.author.errors; as errors) {
-        <p class="field-error" data-testid="author-error">
-          @if (errors['required']) { Author is required. }
-          @else if (errors['maxlength']) { Author must be at most {{ rules.authorMaxLength }} characters. }
-          @else if (errors['server']) { {{ errors['server'] }} }
+      <p id="author-hint" class="field-hint">Required. Up to {{ rules.authorMaxLength }} characters.</p>
+      <input
+        #authorInput
+        id="author"
+        formControlName="author"
+        aria-required="true"
+        [attr.aria-invalid]="showError('author') ? 'true' : null"
+        [attr.aria-describedby]="describedBy('author')"
+      />
+      @if (showError('author')) {
+        <p id="author-error" class="field-error" data-testid="author-error">
+          @if (form.controls.author.errors?.['required']) { Author is required. }
+          @else if (form.controls.author.errors?.['maxlength']) { Author must be at most {{ rules.authorMaxLength }} characters. }
+          @else if (form.controls.author.errors?.['server']) { {{ form.controls.author.errors?.['server'] }} }
+          @else { Author is invalid. }
         </p>
       }
 
       <label for="text">Text</label>
-      <textarea id="text" formControlName="text" rows="3"></textarea>
-      @if (form.controls.text.touched && form.controls.text.errors; as errors) {
-        <p class="field-error" data-testid="text-error">
-          @if (errors['required']) { Text is required. }
-          @else if (errors['maxlength']) { Text must be at most {{ rules.textMaxLength }} characters. }
-          @else if (errors['server']) { {{ errors['server'] }} }
+      <p id="text-hint" class="field-hint">Required. Up to {{ rules.textMaxLength }} characters.</p>
+      <textarea
+        #textInput
+        id="text"
+        formControlName="text"
+        rows="3"
+        aria-required="true"
+        [attr.aria-invalid]="showError('text') ? 'true' : null"
+        [attr.aria-describedby]="describedBy('text')"
+      ></textarea>
+      @if (showError('text')) {
+        <p id="text-error" class="field-error" data-testid="text-error">
+          @if (form.controls.text.errors?.['required']) { Text is required. }
+          @else if (form.controls.text.errors?.['maxlength']) { Text must be at most {{ rules.textMaxLength }} characters. }
+          @else if (form.controls.text.errors?.['server']) { {{ form.controls.text.errors?.['server'] }} }
+          @else { Text is invalid. }
         </p>
       }
 
-      @if (submitError(); as message) {
-        <p class="error" role="alert">{{ message }}</p>
-      }
+      <!--
+        Two persistent live regions, present (and empty) from the first render so screen readers
+        register them before any message arrives. Each message goes to exactly one region:
+        progress and success to the polite status region, server failures to the alert region.
+      -->
+      <div role="alert" data-testid="form-alert">
+        @if (submitError(); as message) {
+          <p class="error">{{ message }}</p>
+        }
+      </div>
+      <p role="status" class="visually-hidden" data-testid="form-status">{{ statusMessage() }}</p>
 
       <button type="submit" [disabled]="submitting()">{{ submitting() ? 'Saving…' : 'Add quote' }}</button>
     </form>
@@ -60,6 +103,7 @@ export function trimmedText(maxLength: number): ValidatorFn {
 export class QuoteForm {
   private readonly api = inject(QuoteApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   protected readonly auth = inject(AuthService);
 
   readonly created = output<Quote>();
@@ -70,8 +114,24 @@ export class QuoteForm {
     text: ['', trimmedText(QUOTE_RULES.textMaxLength)],
   });
 
+  private readonly authorInput = viewChild.required<ElementRef<HTMLInputElement>>('authorInput');
+  private readonly textInput = viewChild.required<ElementRef<HTMLTextAreaElement>>('textInput');
+
   protected readonly submitting = signal(false);
   protected readonly submitError = signal<string | null>(null);
+  /** Text of the polite status region: submitting / success. Empty when there is nothing to say. */
+  protected readonly statusMessage = signal('');
+
+  /** A field's error message is shown (and the field marked invalid) once it was touched. */
+  protected showError(field: QuoteField): boolean {
+    const control = this.form.controls[field];
+    return control.touched && control.invalid;
+  }
+
+  /** The error (when shown) comes first, so it is read before the hint. */
+  protected describedBy(field: QuoteField): string {
+    return this.showError(field) ? `${field}-error ${field}-hint` : `${field}-hint`;
+  }
 
   protected submit(): void {
     // Guards against double submits (Enter pressed twice, double click) while a POST is in flight.
@@ -80,13 +140,18 @@ export class QuoteForm {
     }
 
     this.form.markAllAsTouched();
+    this.submitError.set(null);
+    this.statusMessage.set('');
+
     if (this.form.invalid) {
+      // The focused field's aria-describedby carries the error, so no live announcement is needed.
+      this.focusFirstInvalidField();
       return;
     }
 
     const { author, text } = this.form.getRawValue();
     this.submitting.set(true);
-    this.submitError.set(null);
+    this.statusMessage.set('Submitting quote…');
 
     this.api
       .create({ author: author.trim(), text: text.trim() })
@@ -97,17 +162,23 @@ export class QuoteForm {
       .subscribe({
         next: (quote) => {
           this.form.reset();
+          this.statusMessage.set(`Quote by ${quote.author} added.`);
           this.created.emit(quote);
         },
-        error: (err: unknown) => this.showFailure(toApiError(err)),
+        error: (err: unknown) => {
+          this.statusMessage.set('');
+          this.showFailure(toApiError(err));
+        },
       });
   }
 
   private showFailure(error: ApiError): void {
+    let hasFieldError = false;
     for (const [field, messages] of Object.entries(error.fieldErrors)) {
       const control = this.form.get(field);
       control?.setErrors({ server: messages.join(' ') });
       control?.markAsTouched();
+      hasFieldError ||= control !== null;
     }
 
     switch (error.status) {
@@ -123,5 +194,26 @@ export class QuoteForm {
       default:
         this.submitError.set(error.message);
     }
+
+    if (hasFieldError) {
+      this.focusFirstInvalidField();
+    }
+  }
+
+  /**
+   * Focuses after the next render, so the error element and the field's aria-invalid /
+   * aria-describedby already exist when the screen reader reads the focused field.
+   */
+  private focusFirstInvalidField(): void {
+    afterNextRender(
+      () => {
+        const field = FIELD_ORDER.find((name) => this.form.controls[name].invalid);
+        if (field) {
+          const element = field === 'author' ? this.authorInput() : this.textInput();
+          element.nativeElement.focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 }

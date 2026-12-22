@@ -19,7 +19,7 @@
     </div>
 
     @if (notice(); as n) {
-      <p [class]="n.kind === 'success' ? 'success' : 'error'" role="status" data-testid="notice">
+      <p [class]="n.kind === 'success' ? 'success' : 'error'" [attr.role]="n.silent ? null : 'status'" data-testid="notice">
         {{ n.text }}
         @if (n.quoteId) {
           <a [routerLink]="['/quotes', n.quoteId]">View it</a>

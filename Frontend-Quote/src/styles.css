@@ -17,6 +17,18 @@ button.danger { border-color: #cf222e; color: #cf222e; }
 input, textarea, select {
   font: inherit; padding: 0.35rem 0.5rem; border: 1px solid #d0d7de; border-radius: 6px;
 }
+/* Keyboard focus: a 3px outline in a color with at least 3:1 contrast against the white and grey backgrounds. */
+input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {
+  outline: 3px solid #0969da; outline-offset: 2px;
+}
+/* Invalid fields also get an error message, so color is not the only signal. */
+input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: #cf222e; border-width: 2px; }
+.field-hint { margin: 0; color: #57606a; font-size: 0.85rem; }
+/* Hidden visually but still read by screen readers (used for live-region announcements). */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
 .app-header {
   display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between;
   padding: 0.5rem 1rem; background: #fff; border-bottom: 1px solid #d0d7de;
