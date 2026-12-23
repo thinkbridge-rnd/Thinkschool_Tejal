@@ -8,6 +8,7 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
+import { retryInterceptor } from './core/http/retry.interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -16,6 +17,8 @@ export const appConfig: ApplicationConfig = {
     // intent is visible. zone.js is not installed and not in the polyfills.
     provideZonelessChangeDetection(),
     provideRouter(routes, withComponentInputBinding()),
-    provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
+    // Order matters: authInterceptor is outermost, so it adds the token once and sees only
+    // the final outcome; retryInterceptor re-sends that same authorized GET on transient failures.
+    provideHttpClient(withFetch(), withInterceptors([authInterceptor, retryInterceptor])),
   ],
 };
