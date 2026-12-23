@@ -3,6 +3,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { authInterceptor } from '../../../core/auth/auth.interceptor';
+import { retryInterceptor } from '../../../core/http/retry.interceptor';
 import { makePage, makeQuote } from '../../../../testing/quotes';
 import { PagedQuotes } from '../models/quote';
 import { PAGE_SIZE_STORAGE_KEY, QuoteList } from './quote-list';
@@ -85,6 +86,37 @@ describe('QuoteList', () => {
     await respond(expectPageRequest(1, 10), makePage(1, 10, 2));
     expect(el.querySelector('[data-testid="load-error"]')).toBeNull();
     expect(quoteCards().length).toBe(2);
+  });
+
+  it('shows the validation title and each field message for a 400 ValidationProblem', async () => {
+    create();
+    expectPageRequest(1, 10).flush(
+      {
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+        title: 'One or more validation errors occurred.',
+        status: 400,
+        errors: { size: ['Size must be between 1 and 100.'] },
+      },
+      { status: 400, statusText: 'Bad Request', headers: { 'Content-Type': 'application/problem+json' } },
+    );
+    await fixture.whenStable();
+
+    expect(text('[data-testid="load-error"]')).toContain('One or more validation errors occurred.');
+    const fieldErrors = el.querySelectorAll('[data-testid="load-field-errors"] li');
+    expect(Array.from(fieldErrors).map((li) => li.textContent?.trim())).toEqual(['Size must be between 1 and 100.']);
+  });
+
+  it('shows a friendly message, never the server text, for a 500 ProblemDetails', async () => {
+    create();
+    expectPageRequest(1, 10).flush(
+      { title: 'An unexpected error occurred.', status: 500, detail: 'System.InvalidOperationException at Piece2.Repositories', traceId: 't' },
+      { status: 500, statusText: 'Internal Server Error' },
+    );
+    await fixture.whenStable();
+
+    expect(text('[data-testid="load-error"]')).toContain('The server could not process your request.');
+    expect(text('[data-testid="load-error"]')).not.toContain('Piece2');
+    expect(el.querySelector('[data-testid="load-field-errors"]')).toBeNull();
   });
 
   it('recomputes the filtered list when the searchTerm signal changes', async () => {
@@ -312,5 +344,74 @@ describe('QuoteList', () => {
     // Exactly one announcement of the success, from the form's status region.
     const announcements = Array.from(el.querySelectorAll('[role="status"]')).map((r) => r.textContent?.trim());
     expect(announcements).toEqual(['Quote by Ada added.']);
+  });
+});
+
+describe('QuoteList with the app interceptor chain (auth + retry)', () => {
+  let fixture: ComponentFixture<QuoteList>;
+  let el: HTMLElement;
+  let httpMock: HttpTestingController;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [QuoteList],
+      providers: [
+        // Same chain as app.config.ts.
+        provideHttpClient(withInterceptors([authInterceptor, retryInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(QuoteList);
+    el = fixture.nativeElement;
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+    vi.useRealTimers();
+  });
+
+  const pageUrl = '/api/quotes?page=1&size=10';
+  const expectPage = () => httpMock.expectOne((r) => r.method === 'GET' && r.urlWithParams === pageUrl);
+  const unavailable = { status: 503, statusText: 'Service Unavailable' };
+  const text = (selector: string) => el.querySelector(selector)?.textContent?.trim() ?? '';
+
+  it('keeps showing "Loading" while retrying, then shows the error with Retry after the last attempt', async () => {
+    fixture.detectChanges();
+
+    expectPage().flush(null, unavailable);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="loading"]')).not.toBeNull(); // retry pending: no error yet
+    expect(el.querySelector('[data-testid="load-error"]')).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(500);
+    expectPage().flush(null, unavailable);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="loading"]')).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expectPage().flush(null, unavailable);
+    fixture.detectChanges();
+
+    // Retries exhausted: the friendly error appears once, with the existing Retry button.
+    expect(el.querySelector('[data-testid="loading"]')).toBeNull();
+    expect(text('[data-testid="load-error"]')).toContain('The API is unavailable right now.');
+    expect(el.querySelector('[data-testid="load-error"] button')?.textContent?.trim()).toBe('Retry');
+    await vi.advanceTimersByTimeAsync(60_000);
+    httpMock.expectNone(pageUrl);
+  });
+
+  it('shows a 4xx error at once, without retrying', async () => {
+    fixture.detectChanges();
+
+    expectPage().flush(null, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+
+    expect(text('[data-testid="load-error"]')).toContain('Not found.');
+    await vi.advanceTimersByTimeAsync(60_000);
+    httpMock.expectNone(pageUrl);
   });
 });

@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
-import { ApiError, toApiError } from '../../../core/http/api-error';
+import { ApiError, fieldErrorMessages, toApiError } from '../../../core/http/api-error';
 import { QUOTE_RULES, Quote } from '../models/quote';
 import { QuoteApiService } from '../services/quote-api.service';
 import { QuoteForm } from './quote-form';
@@ -40,6 +40,8 @@ export class QuoteList {
   protected readonly totalPages = signal(0);
   protected readonly status = signal<LoadStatus>('loading');
   protected readonly loadError = signal<ApiError | null>(null);
+  /** Field messages of a 400 ValidationProblem (e.g. "Size must be between 1 and 100."). */
+  protected readonly loadFieldErrors = computed(() => fieldErrorMessages(this.loadError()));
 
   // --- Pagination state ---
   protected readonly page = signal(1);

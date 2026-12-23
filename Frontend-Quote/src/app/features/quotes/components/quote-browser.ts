@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subject, catchError, map, of, switchMap, tap } from 'rxjs';
-import { ApiError, toApiError } from '../../../core/http/api-error';
+import { ApiError, fieldErrorMessages, toApiError } from '../../../core/http/api-error';
 import { PagedQuotes, Quote } from '../models/quote';
 import { QuoteApiService } from '../services/quote-api.service';
 
@@ -37,6 +37,13 @@ function settle<T>(request: Observable<T>): Observable<Outcome<T>> {
         } @else if (listError(); as error) {
           <div class="error" role="alert" data-testid="list-error">
             <p>Could not load quotes. {{ error.message }}</p>
+            @if (listFieldErrors().length > 0) {
+              <ul data-testid="list-field-errors">
+                @for (message of listFieldErrors(); track $index) {
+                  <li>{{ message }}</li>
+                }
+              </ul>
+            }
             <button type="button" (click)="loadPage(page())">Retry</button>
           </div>
         } @else {
@@ -113,6 +120,7 @@ export class QuoteBrowser {
   protected readonly totalPages = signal(0);
   protected readonly listLoading = signal(false);
   protected readonly listError = signal<ApiError | null>(null);
+  protected readonly listFieldErrors = computed(() => fieldErrorMessages(this.listError()));
 
   protected readonly hasPrevious = computed(() => this.page() > 1);
   protected readonly hasNext = computed(() => this.page() < this.totalPages());

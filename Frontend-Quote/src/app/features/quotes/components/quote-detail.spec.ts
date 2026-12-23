@@ -57,6 +57,12 @@ describe('QuoteDetail', () => {
     expect(el.querySelector('[data-testid="quote"]')).not.toBeNull();
   });
 
+  it('shows a friendly message for an empty-body 403', async () => {
+    httpMock.expectOne(`/api/quotes/${quote.id}`).flush(null, { status: 403, statusText: 'Forbidden' });
+    await fixture.whenStable();
+    expect(el.querySelector('[data-testid="error"]')?.textContent).toContain('You do not have permission to do that.');
+  });
+
   it('loads the new quote when the id input changes', async () => {
     httpMock.expectOne(`/api/quotes/${quote.id}`).flush(quote);
     await fixture.whenStable();

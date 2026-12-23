@@ -34,6 +34,13 @@
       @case ('error') {
         <div class="error" role="alert" data-testid="load-error">
           <p>{{ loadError()?.message }}</p>
+          @if (loadFieldErrors().length > 0) {
+            <ul data-testid="load-field-errors">
+              @for (message of loadFieldErrors(); track $index) {
+                <li>{{ message }}</li>
+              }
+            </ul>
+          }
           <button type="button" (click)="load()">Retry</button>
         </div>
       }

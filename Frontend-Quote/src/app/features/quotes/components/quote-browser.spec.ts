@@ -92,6 +92,22 @@ describe('QuoteBrowser (real QuoteApiService + HttpTestingController)', () => {
     expect(textOf('list-error')).toContain('Cannot reach the server');
   });
 
+  it('lists the field messages of a 400 ValidationProblem under the list error', async () => {
+    expectList(1).flush(
+      {
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+        title: 'One or more validation errors occurred.',
+        status: 400,
+        errors: { size: ['Size must be between 1 and 100.'] },
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await fixture.whenStable();
+
+    expect(textOf('list-error')).toContain('Could not load quotes. One or more validation errors occurred.');
+    expect(textOf('list-field-errors')).toBe('Size must be between 1 and 100.');
+  });
+
   it('pages with page/size query parameters and respects the boundaries', async () => {
     await loadList(makePage(1, 10, 15));
     expect(button('Previous').disabled).toBe(true);
