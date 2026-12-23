@@ -10,7 +10,7 @@ public class CollectionTests
     [Fact]
     public void Constructor_EmptyName_ThrowsException()
     {
-        Action act = () => new Collection("", Guid.NewGuid());
+        Action act = () => new Collection("", "internal:1");
 
         act.Should().Throw<InvalidCollectionNameException>();
     }
@@ -18,7 +18,7 @@ public class CollectionTests
     [Fact]
     public void Constructor_NameExceeding80Characters_ThrowsException()
     {
-        Action act = () => new Collection(new string('a', 81), Guid.NewGuid());
+        Action act = () => new Collection(new string('a', 81), "internal:1");
 
         act.Should().Throw<InvalidCollectionNameException>();
     }
@@ -26,7 +26,7 @@ public class CollectionTests
     [Fact]
     public void AddItem_51stItem_ThrowsException()
     {
-        var collection = new Collection("Testing", Guid.NewGuid());
+        var collection = new Collection("Testing", "internal:1");
         for (int i = 0; i < 50; i++)
             collection.AddItem(Guid.NewGuid(), DateTime.UtcNow);
 
@@ -38,7 +38,7 @@ public class CollectionTests
     [Fact]
     public void AddItem_DuplicateQuoteId_ThrowsException()
     {
-        var collection = new Collection("Testing", Guid.NewGuid());
+        var collection = new Collection("Testing", "internal:1");
         var quoteId = Guid.NewGuid();
         collection.AddItem(quoteId, DateTime.UtcNow);
 
@@ -50,7 +50,7 @@ public class CollectionTests
     [Fact]
     public void RemoveItem_NonExistentQuote_ThrowsException()
     {
-        var collection = new Collection("Testing", Guid.NewGuid());
+        var collection = new Collection("Testing", "internal:1");
 
         Action act = () => collection.RemoveItem(Guid.NewGuid());
 
@@ -60,7 +60,7 @@ public class CollectionTests
     [Fact]
     public void AddThenRemove_LeavesCollectionEmpty()
     {
-        var collection = new Collection("Testing", Guid.NewGuid());
+        var collection = new Collection("Testing", "internal:1");
         var quoteId = Guid.NewGuid();
         collection.AddItem(quoteId, DateTime.UtcNow);
 

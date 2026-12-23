@@ -2,6 +2,7 @@ using Piece2.Authorization;
 using Piece2.Models;
 using Piece2.Repositories;
 using Piece2.Services;
+using System.Security.Claims;
 
 namespace Piece2.Endpoints;
 
@@ -12,12 +13,26 @@ public static class CollectionEndpoints
     {
         var group = app.MapGroup("/api/collections");
 
+        // Ownership: a collection belongs to the caller's owner key from CallerIdentity
+        // ("internal:{sub}" or "entra:{oid}"). quotes.write only allows writing at all;
+        // it never grants access to someone else's collection. A collection the caller
+        // does not own answers 404, exactly like a missing one, so its existence is not revealed.
+
         group.MapPost("/", async (
             CreateCollectionRequest request,
+            ClaimsPrincipal user,
+            CallerIdentity callerIdentity,
             ICollectionRepository repository,
             CancellationToken ct) =>
         {
-            var collection = new Collection(request.Name, request.OwnerId);
+            // The owner always comes from the validated token, never from the request.
+            var ownerKey = callerIdentity.GetOwnerKey(user);
+
+            // Same rule as quote creation: a token without a trusted identity cannot own anything.
+            if (ownerKey is null)
+                return Results.Forbid();
+
+            var collection = new Collection(request.Name, ownerKey);
             await repository.AddAsync(collection, ct);
 
             return Results.Created(
@@ -26,31 +41,38 @@ public static class CollectionEndpoints
         })
         .WithName("CreateCollection")
         .WithSummary("Create a collection")
-        .WithDescription("Creates a collection owned by the supplied owner.")
+        .WithDescription("Creates a collection owned by the authenticated caller.")
         .Produces<CollectionResponse>(StatusCodes.Status201Created)
         .ProducesProblem(StatusCodes.Status400BadRequest)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status403Forbidden)
         .RequireAuthorization(Policies.QuotesWrite);
 
         group.MapGet("/{id:guid}", async (
             Guid id,
+            ClaimsPrincipal user,
+            CallerIdentity callerIdentity,
             ICollectionRepository repository,
             CancellationToken ct) =>
         {
             var collection = await repository.GetByIdAsync(id, ct);
-
-            return collection is null
+            return collection is null || !collection.IsOwnedBy(callerIdentity.GetOwnerKey(user))
                 ? Results.NotFound()
                 : Results.Ok(ToResponse(collection));
         })
         .WithName("GetCollectionById")
         .WithSummary("Get a collection by ID")
-        .WithDescription("Returns a collection and its quote items.")
+        .WithDescription("Returns one of the caller's collections and its quote items.")
         .Produces<CollectionResponse>()
-        .Produces(StatusCodes.Status404NotFound);
+        .Produces(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .RequireAuthorization();
 
         group.MapPost("/{id:guid}/items", async (
             Guid id,
             AddCollectionItemRequest request,
+            ClaimsPrincipal user,
+            CallerIdentity callerIdentity,
             ICollectionRepository collectionRepository,
             IQuoteRepositories quoteRepository,
             IClock clock,
@@ -59,7 +81,7 @@ public static class CollectionEndpoints
             var collection =
                 await collectionRepository.GetByIdAsync(id, ct);
 
-            if (collection is null)
+            if (collection is null || !collection.IsOwnedBy(callerIdentity.GetOwnerKey(user)))
                 return Results.NotFound();
 
             var quote =
@@ -84,12 +106,14 @@ public static class CollectionEndpoints
         group.MapDelete("/{id:guid}/items/{quoteId:guid}", async (
             Guid id,
             Guid quoteId,
+            ClaimsPrincipal user,
+            CallerIdentity callerIdentity,
             ICollectionRepository repository,
             CancellationToken ct) =>
         {
             var collection = await repository.GetByIdAsync(id, ct);
 
-            if (collection is null)
+            if (collection is null || !collection.IsOwnedBy(callerIdentity.GetOwnerKey(user)))
                 return Results.NotFound();
 
             collection.RemoveItem(quoteId);
@@ -127,9 +151,6 @@ public sealed record CreateCollectionRequest
 {
     /// <summary>The collection name.</summary>
     public required string Name { get; init; }
-
-    /// <summary>The ID of the collection owner.</summary>
-    public required Guid OwnerId { get; init; }
 }
 
 /// <summary>Payload for adding an existing quote to a collection.</summary>
@@ -143,7 +164,7 @@ public sealed record AddCollectionItemRequest
 public sealed record CollectionResponse(
     Guid Id,
     string Name,
-    Guid OwnerId,
+    string OwnerId,
     IReadOnlyList<CollectionItemResponse> Items);
 
 /// <summary>A quote reference in a collection.</summary>

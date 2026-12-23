@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Quotes.Tests.Integration.Infrastructure;
 
 namespace Quotes.Tests.Integration;
@@ -19,11 +20,13 @@ public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
-        var ownerId = Guid.NewGuid();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token);
+        var creatorId = await factory.WithDbAsync(db => db.Users
+            .Where(u => u.Email == Accounts.Creator).Select(u => u.Id).SingleAsync());
 
-        // Act
+        // Act: no ownerId in the body; the owner comes from the token.
         var response = await client.SendAsync(HttpMethod.Post, "/api/collections", token,
-            new { name = "  Favourites  ", ownerId });
+            new { name = "  Favourites  " });
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -31,7 +34,7 @@ public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
         response.Headers.Location!.ToString().Should().Be($"/api/collections/{created.Id}");
         var read = (await client.GetFromJsonAsync<CollectionDto>($"/api/collections/{created.Id}"))!;
         read.Name.Should().Be("Favourites");
-        read.OwnerId.Should().Be(ownerId);
+        read.OwnerId.Should().Be($"internal:{creatorId}");
         read.Items.Should().BeEmpty();
     }
 
@@ -48,7 +51,7 @@ public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
 
         // Act
         var response = await client.SendAsync(HttpMethod.Post, "/api/collections", token,
-            new { name = "Favourites", ownerId = Guid.NewGuid() });
+            new { name = "Favourites" });
 
         // Assert
         response.StatusCode.Should().Be(expected);
@@ -67,7 +70,7 @@ public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
 
         // Act
         var response = await client.SendAsync(HttpMethod.Post, "/api/collections", token,
-            new { name, ownerId = Guid.NewGuid() });
+            new { name });
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -87,12 +90,60 @@ public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
         // Arrange
         await using var factory = new QuotesApiFactory(sqlServer);
         using var client = factory.CreateClient();
+        await factory.SeedUsersAsync();
+        var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
+
+        // Act
+        var response = await client.SendAsync(HttpMethod.Get, $"/api/collections/{Guid.NewGuid()}", token);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetCollection_WithoutToken_Returns401()
+    {
+        // Arrange
+        await using var factory = new QuotesApiFactory(sqlServer);
+        using var client = factory.CreateClient();
 
         // Act
         var response = await client.GetAsync($"/api/collections/{Guid.NewGuid()}");
 
         // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task OtherUsersCollection_ReadAddAndRemove_Return404AndChangeNothing()
+    {
+        // Arrange: the creator owns a collection with one item; the admin (quotes.write + quotes.admin) is someone else.
+        await using var factory = new QuotesApiFactory(sqlServer);
+        using var client = factory.CreateClient();
+        await factory.SeedUsersAsync();
+        var ownerToken = (await client.LoginAsync(Accounts.Creator)).AccessToken;
+        var otherToken = (await client.LoginAsync(Accounts.Admin)).AccessToken;
+        var quote = await client.CreateQuoteAsync(ownerToken);
+        var otherQuote = await client.CreateQuoteAsync(ownerToken, text: "Another quote.");
+        var collection = (await (await client.SendAsync(HttpMethod.Post, "/api/collections", ownerToken,
+            new { name = "Favourites" })).Content.ReadFromJsonAsync<CollectionDto>())!;
+        await client.SendAsync(HttpMethod.Post, $"/api/collections/{collection.Id}/items", ownerToken,
+            new { quoteId = quote.Id });
+
+        // Act
+        var read = await client.SendAsync(HttpMethod.Get, $"/api/collections/{collection.Id}", otherToken);
+        var add = await client.SendAsync(HttpMethod.Post, $"/api/collections/{collection.Id}/items", otherToken,
+            new { quoteId = otherQuote.Id });
+        var remove = await client.SendAsync(HttpMethod.Delete,
+            $"/api/collections/{collection.Id}/items/{quote.Id}", otherToken);
+
+        // Assert: same answer as a missing collection, and the owner's items are untouched.
+        read.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        add.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        remove.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var ownerView = (await (await client.SendAsync(HttpMethod.Get, $"/api/collections/{collection.Id}", ownerToken))
+            .Content.ReadFromJsonAsync<CollectionDto>())!;
+        ownerView.Items.Select(item => item.QuoteId).Should().Equal(quote.Id);
     }
 
     // ---------- POST /api/collections/{id}/items ----------
@@ -105,9 +156,10 @@ public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token);
         var quote = await client.CreateQuoteAsync(token);
         var collection = (await (await client.SendAsync(HttpMethod.Post, "/api/collections", token,
-            new { name = "Favourites", ownerId = Guid.NewGuid() })).Content.ReadFromJsonAsync<CollectionDto>())!;
+            new { name = "Favourites" })).Content.ReadFromJsonAsync<CollectionDto>())!;
         factory.Clock.Advance(TimeSpan.FromHours(3) + TimeSpan.FromMinutes(25));
         var expectedAddedAt = factory.Clock.UtcNow;
 
@@ -132,7 +184,7 @@ public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
         var quote = await client.CreateQuoteAsync(token);
         var collection = (await (await client.SendAsync(HttpMethod.Post, "/api/collections", token,
-            new { name = "Favourites", ownerId = Guid.NewGuid() })).Content.ReadFromJsonAsync<CollectionDto>())!;
+            new { name = "Favourites" })).Content.ReadFromJsonAsync<CollectionDto>())!;
         await client.SendAsync(HttpMethod.Post, $"/api/collections/{collection.Id}/items", token,
             new { quoteId = quote.Id });
 
@@ -162,7 +214,7 @@ public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
         var quoteId = quoteExists ? (await client.CreateQuoteAsync(token)).Id : Guid.NewGuid();
         var collectionId = collectionExists
             ? (await (await client.SendAsync(HttpMethod.Post, "/api/collections", token,
-                new { name = "Favourites", ownerId = Guid.NewGuid() })).Content.ReadFromJsonAsync<CollectionDto>())!.Id
+                new { name = "Favourites" })).Content.ReadFromJsonAsync<CollectionDto>())!.Id
             : Guid.NewGuid();
 
         // Act
@@ -183,9 +235,10 @@ public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token);
         var quote = await client.CreateQuoteAsync(token);
         var collection = (await (await client.SendAsync(HttpMethod.Post, "/api/collections", token,
-            new { name = "Favourites", ownerId = Guid.NewGuid() })).Content.ReadFromJsonAsync<CollectionDto>())!;
+            new { name = "Favourites" })).Content.ReadFromJsonAsync<CollectionDto>())!;
         await client.SendAsync(HttpMethod.Post, $"/api/collections/{collection.Id}/items", token,
             new { quoteId = quote.Id });
 
@@ -208,7 +261,7 @@ public class CollectionEndpointsTests(SqlServerContainerFixture sqlServer)
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
         var collection = (await (await client.SendAsync(HttpMethod.Post, "/api/collections", token,
-            new { name = "Favourites", ownerId = Guid.NewGuid() })).Content.ReadFromJsonAsync<CollectionDto>())!;
+            new { name = "Favourites" })).Content.ReadFromJsonAsync<CollectionDto>())!;
         var missingQuoteId = Guid.NewGuid();
 
         // Act

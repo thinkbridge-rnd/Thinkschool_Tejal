@@ -14,7 +14,7 @@ public class CollectionTests
     public void Constructor_ValidName_StoresTrimmedName(string name, string expectedName)
     {
         // Arrange
-        var ownerId = Guid.NewGuid();
+        var ownerId = "internal:42";
 
         // Act
         var collection = new Collection(name, ownerId);
@@ -32,7 +32,7 @@ public class CollectionTests
         var name = new string('n', 80);
 
         // Act
-        var collection = new Collection(name, Guid.NewGuid());
+        var collection = new Collection(name, "internal:42");
 
         // Assert
         collection.Name.Should().HaveLength(80);
@@ -45,7 +45,7 @@ public class CollectionTests
     public void Constructor_MissingName_ThrowsEmptyNameError(string? name)
     {
         // Arrange
-        var ownerId = Guid.NewGuid();
+        var ownerId = "internal:42";
 
         // Act
         var act = () => new Collection(name!, ownerId);
@@ -65,10 +65,39 @@ public class CollectionTests
         var actualName = name == "TOO_LONG" ? new string('n', 81) : name;
 
         // Act
-        var act = () => new Collection(actualName, Guid.NewGuid());
+        var act = () => new Collection(actualName, "internal:42");
 
         // Assert
         act.Should().Throw<InvalidCollectionNameException>()
             .WithMessage("Collection name must contain between 3 and 80 characters.");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Constructor_MissingOwner_Throws(string? ownerId)
+    {
+        // Act
+        var act = () => new Collection("Favourites", ownerId!);
+
+        // Assert
+        act.Should().Throw<ArgumentException>()
+            .WithParameterName("ownerId");
+    }
+
+    [Theory]
+    [InlineData("internal:42", true)]
+    [InlineData("internal:43", false)]
+    [InlineData("entra:42", false)]    // same id from the other issuer is a different owner
+    [InlineData("INTERNAL:42", false)] // ordinal comparison
+    [InlineData(null, false)]          // caller without a trusted identity owns nothing
+    public void IsOwnedBy_MatchesOnlyTheExactOwnerKey(string? ownerKey, bool expected)
+    {
+        // Arrange
+        var collection = new Collection("Favourites", "internal:42");
+
+        // Act + Assert
+        collection.IsOwnedBy(ownerKey).Should().Be(expected);
     }
 }

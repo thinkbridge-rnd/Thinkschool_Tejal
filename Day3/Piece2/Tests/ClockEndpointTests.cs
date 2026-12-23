@@ -39,6 +39,10 @@ builder.Services.AddTransient<ExceptionHandlingMiddleware>();
 builder.Services.AddAuthorization(options =>
     options.AddPolicy(Piece2.Authorization.Policies.QuotesWrite,
         policy => policy.RequireAssertion(_ => true)));
+// Collections are owned by the caller's owner key, so every request runs as one fixed
+// Internal user ("sub" issued by the test issuer); token validation is not under test here.
+builder.Services.AddSingleton(
+    new Piece2.Authorization.CallerIdentity("Piece2.Tests", []));
 
 AssertLifetime<IClock>(builder.Services, ServiceLifetime.Singleton);
 AssertLifetime<Piece2.Data.QuotesDbContext>(
@@ -62,6 +66,14 @@ builder.Services.Replace(
 
 await using var app = builder.Build();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.Use((context, next) =>
+{
+    context.User = new System.Security.Claims.ClaimsPrincipal(
+        new System.Security.Claims.ClaimsIdentity(
+            [new System.Security.Claims.Claim("sub", "clock-user", null, "Piece2.Tests")],
+            authenticationType: "Test"));
+    return next(context);
+});
 app.UseAuthorization();
 app.MapCollectionEndpoints();
 await app.StartAsync();
@@ -75,16 +87,17 @@ try
         .Single();
 
     using var client = new HttpClient { BaseAddress = new Uri(address) };
-    var ownerId = Guid.NewGuid();
     var createResponse = await client.PostAsJsonAsync(
         "/api/collections",
-        new CreateCollectionRequest { Name = "Clock test", OwnerId = ownerId });
+        new CreateCollectionRequest { Name = "Clock test" });
     Ensure(createResponse.StatusCode == HttpStatusCode.Created,
         "Expected collection creation to return 201.");
 
     var created = await createResponse.Content
         .ReadFromJsonAsync<CollectionResponse>()
         ?? throw new InvalidOperationException("Collection response was empty.");
+    Ensure(created.OwnerId == "internal:clock-user",
+        $"Expected the owner to come from the caller, got {created.OwnerId}.");
 
     var addResponse = await client.PostAsJsonAsync(
         $"/api/collections/{created.Id}/items",

@@ -319,6 +319,19 @@ if (app.Environment.IsDevelopment())
     }
 }
 
+// Create the configured admin user in any environment (including Production)
+// when SeedUser:Enabled is true. Does nothing otherwise.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<QuotesDbContext>();
+    var logger = scope.ServiceProvider
+        .GetRequiredService<ILoggerFactory>()
+        .CreateLogger(typeof(ConfiguredUserSeeder).FullName!);
+
+    await ConfiguredUserSeeder.SeedAsync(
+        db, app.Configuration, logger, app.Lifetime.ApplicationStopping);
+}
+
 app.Run();
 
 public partial class Program;
