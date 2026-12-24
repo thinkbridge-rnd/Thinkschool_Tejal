@@ -69,3 +69,19 @@ aside h2, .create-page h2 { margin: 0 0 0.25rem; font-size: 1.1rem; }
 .browser-items { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
 .browser-item { display: grid; gap: 0.15rem; width: 100%; text-align: left; padding: 0.6rem 0.8rem; }
 .browser-item.selected { border-color: #0969da; box-shadow: inset 3px 0 0 #0969da; }
+.quote-page { display: block; }
+.login-page { max-width: 420px; }
+.login-page h2 { margin: 0 0 0.25rem; font-size: 1.1rem; }
+
+/*
+ * View Transitions (router: withViewTransitions). The list's content area and the detail page share
+ * one view-transition-name, so going /quotes <-> /quotes/:id morphs that area while the header
+ * stays put. Only one element per page may carry a given name: both are page-level wrappers.
+ */
+.vt-quote-content { view-transition-name: quote-content; }
+::view-transition-group(quote-content) { animation-duration: 200ms; animation-timing-function: ease-out; }
+::view-transition-old(quote-content), ::view-transition-new(quote-content) { animation-duration: 200ms; }
+/* Users who ask for less motion get an instant page change: no morph. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

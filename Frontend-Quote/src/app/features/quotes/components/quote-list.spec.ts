@@ -1,7 +1,9 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { authInterceptor } from '../../../core/auth/auth.interceptor';
 import { retryInterceptor } from '../../../core/http/retry.interceptor';
 import { makePage, makeQuote } from '../../../../testing/quotes';
@@ -413,5 +415,40 @@ describe('QuoteList with the app interceptor chain (auth + retry)', () => {
     expect(text('[data-testid="load-error"]')).toContain('Not found.');
     await vi.advanceTimersByTimeAsync(60_000);
     httpMock.expectNone(pageUrl);
+  });
+});
+
+describe('QuoteList navigation to the detail page', () => {
+  @Component({ template: 'detail stub' })
+  class DetailStub {}
+
+  it('navigates to /quotes/:id with the GUID of the clicked quote', async () => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          { path: 'quotes', component: QuoteList },
+          { path: 'quotes/:id', component: DetailStub },
+        ]),
+      ],
+    });
+    const httpMock = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create('/quotes');
+    httpMock.expectOne((r) => r.urlWithParams === '/api/quotes?page=1&size=10').flush(makePage(1, 10, 3));
+    await harness.fixture.whenStable();
+
+    const second = makeQuote(2);
+    const links = Array.from(harness.routeNativeElement!.querySelectorAll<HTMLAnchorElement>('[data-testid="quote"] a'));
+    const view = links.find((a) => a.getAttribute('href') === `/quotes/${second.id}`)!;
+    expect(view.textContent?.trim()).toBe('View');
+
+    view.click();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe(`/quotes/${second.id}`);
+    expect(harness.routeNativeElement?.textContent).toBe('detail stub');
+    httpMock.verify();
   });
 });

@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { authGuard } from './core/auth/auth.guard';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'quotes' },
@@ -10,7 +11,14 @@ export const routes: Routes = [
   {
     path: 'quotes/:id',
     title: 'Quote',
+    // The guard runs before the lazy chunk is fetched, so a logged-out user never downloads it.
+    canActivate: [authGuard],
     loadComponent: () => import('./features/quotes/components/quote-detail').then((m) => m.QuoteDetail),
+  },
+  {
+    path: 'login',
+    title: 'Log in',
+    loadComponent: () => import('./core/auth/login-page').then((m) => m.LoginPage),
   },
   {
     path: 'create/reactive',

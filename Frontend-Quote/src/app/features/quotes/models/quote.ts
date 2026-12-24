@@ -34,6 +34,14 @@ export interface CreateQuoteRequest {
   readonly text: string;
 }
 
+/**
+ * True for a GUID in the hyphenated form the API sends (e.g. "3f2b...-...-...").
+ * GET /api/quotes/{id:guid} has a route constraint, so anything else could never match a quote.
+ */
+export function isQuoteId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 /** Limits enforced by the backend (Quote.Validate checks trimmed lengths; paging checks in the GET endpoint). */
 export const QUOTE_RULES = {
   authorMaxLength: 200,
