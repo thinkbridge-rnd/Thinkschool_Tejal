@@ -6,7 +6,9 @@
     <a routerLink="/create/reactive" routerLinkActive="active" ariaCurrentWhenActive="page">Original Form (Reactive Forms)</a>
     <a routerLink="/create/signal" routerLinkActive="active" ariaCurrentWhenActive="page">Signal Form (Preview API)</a>
   </nav>
-  <app-login-panel />
+  @if (!onLoginPage()) {
+    <app-login-panel />
+  }
 </header>
 
 <main>
