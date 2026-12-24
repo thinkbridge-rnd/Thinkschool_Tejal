@@ -14,7 +14,8 @@ public class MigrationMetadataTests
     [
         "20261209142728_InitialSqlServer",
         "20261214033359_AddQuoteCreatedAt",
-        "20261214092029_AddQuoteTagAndCategory"
+        "20261214092029_AddQuoteTagAndCategory",
+        "20261223034018_ChangeCollectionOwnerIdToOwnerKey"
     ];
 
     [Fact]
@@ -56,7 +57,7 @@ public class MigrationMetadataTests
     }
 
     [Fact]
-    public void Sqlite_LatestMigration_IsAddQuoteTagAndCategory_AndModelHasNoChangesMissingAMigration()
+    public void Sqlite_LatestMigration_IsChangeCollectionOwnerIdToOwnerKey_AndModelHasNoChangesMissingAMigration()
     {
         // Arrange
         using var db = new QuotesDbContext(new DbContextOptionsBuilder<QuotesDbContext>()
@@ -67,8 +68,24 @@ public class MigrationMetadataTests
         var migrations = db.Database.GetMigrations().ToList();
 
         // Assert
-        migrations.Should().EndWith("20261214092020_AddQuoteTagAndCategory");
+        migrations.Should().EndWith("20261223033953_ChangeCollectionOwnerIdToOwnerKey");
         db.Database.HasPendingModelChanges().Should().BeFalse();
+    }
+
+    [Fact]
+    public void SqlServer_CollectionOwnerId_IsRequiredNvarchar200()
+    {
+        // Arrange
+        using var db = SqlServerContext();
+
+        // Act
+        var property = db.Model.FindEntityType(typeof(Piece2.Models.Collection))!
+            .FindProperty(nameof(Piece2.Models.Collection.OwnerId))!;
+
+        // Assert: holds an owner key like Quote.CreatedBy, not a Guid.
+        property.ClrType.Should().Be<string>();
+        property.IsNullable.Should().BeFalse();
+        property.GetColumnType().Should().Be("nvarchar(200)");
     }
 
     // Placeholder connection string: building the model and reading migrations never connects.

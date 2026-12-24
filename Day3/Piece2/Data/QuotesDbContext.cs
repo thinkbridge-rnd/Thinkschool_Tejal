@@ -70,8 +70,11 @@ public class QuotesDbContext(DbContextOptions<QuotesDbContext> options) : DbCont
             collection.Property(entity => entity.Name)
                 .IsRequired()
                 .HasMaxLength(80);
+            // Owner key text ("internal:{sub}" / "entra:{oid}"), same length as Quote.CreatedBy.
+            // Not a foreign key: Entra users have no row in Users.
             collection.Property(entity => entity.OwnerId)
-                .IsRequired();
+                .IsRequired()
+                .HasMaxLength(200);
             collection.Property<int>("Version")
                 .IsConcurrencyToken();
 

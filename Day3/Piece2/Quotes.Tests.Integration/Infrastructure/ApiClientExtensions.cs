@@ -26,7 +26,7 @@ public sealed record QuotePageDto(int Page, int Size, int TotalCount, int TotalP
 
 public sealed record CollectionItemDto(Guid QuoteId, DateTimeOffset AddedAt);
 
-public sealed record CollectionDto(Guid Id, string Name, Guid OwnerId, List<CollectionItemDto> Items);
+public sealed record CollectionDto(Guid Id, string Name, string OwnerId, List<CollectionItemDto> Items);
 
 public static class ApiClientExtensions
 {

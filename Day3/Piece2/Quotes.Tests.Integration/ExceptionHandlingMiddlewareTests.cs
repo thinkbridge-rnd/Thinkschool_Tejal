@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Piece2.Models;
@@ -57,10 +58,14 @@ public class ExceptionHandlingMiddlewareTests(SqlServerContainerFixture sqlServe
         using var client = factory.CreateClient();
         await factory.SeedUsersAsync();
         var token = (await client.LoginAsync(Accounts.Creator)).AccessToken;
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token);
         var quote = await client.CreateQuoteAsync(token);
         var collectionId = await factory.WithDbAsync(async db =>
         {
-            var full = new Collection("Full collection", Guid.NewGuid());
+            // Owned by the creator, so the creator's add reaches the aggregate's limit check.
+            var creatorId = await db.Users
+                .Where(u => u.Email == Accounts.Creator).Select(u => u.Id).SingleAsync();
+            var full = new Collection("Full collection", $"internal:{creatorId}");
             for (var i = 0; i < 50; i++)
                 full.AddItem(Guid.NewGuid(), factory.Clock.UtcNow.UtcDateTime);
             db.Collections.Add(full);

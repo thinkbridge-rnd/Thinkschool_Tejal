@@ -10,8 +10,14 @@ public sealed class Collection
     {
     }
 
-    public Collection(string name, Guid ownerId)
+    // ownerId is the caller's owner key ("internal:{sub}" or "entra:{oid}"),
+    // the same format as Quote.CreatedBy. It never changes after creation.
+    public Collection(string name, string ownerId)
     {
+        if (string.IsNullOrWhiteSpace(ownerId))
+            throw new ArgumentException(
+                "Collection owner must not be empty or whitespace.", nameof(ownerId));
+
         Id = Guid.NewGuid();
         Name = NormalizeName(name);
         OwnerId = ownerId;
@@ -21,11 +27,16 @@ public sealed class Collection
 
     public string Name { get; private set; } = string.Empty;
 
-    public Guid OwnerId { get; private set; }
+    public string OwnerId { get; private set; } = string.Empty;
 
     private int Version { get; set; }
 
     public IReadOnlyCollection<CollectionItem> Items => _items.AsReadOnly();
+
+    // Ordinal: owner keys are identifiers, so "internal:1" never matches "Internal:1".
+    public bool IsOwnedBy(string? ownerKey) =>
+        ownerKey is not null &&
+        string.Equals(OwnerId, ownerKey, StringComparison.Ordinal);
 
     public void AddItem(Guid quoteId, DateTime addedAt)
     {

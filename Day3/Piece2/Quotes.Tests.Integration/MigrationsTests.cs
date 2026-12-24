@@ -3,6 +3,10 @@ using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Piece2.Data;
+using Piece2.Migrations.SqlServer;
 using Quotes.Tests.Integration.Infrastructure;
 
 namespace Quotes.Tests.Integration;
@@ -46,7 +50,7 @@ public class MigrationsTests(SqlServerContainerFixture sqlServer)
         var tokens = await client.LoginAsync(Accounts.Creator);
         var quote = await client.CreateQuoteAsync(tokens.AccessToken);
         var collection = await client.SendAsync(HttpMethod.Post, "/api/collections",
-            tokens.AccessToken, new { name = "Schema check", ownerId = Guid.NewGuid() });
+            tokens.AccessToken, new { name = "Schema check" });
         var collectionId = (await collection.Content.ReadFromJsonAsync<CollectionDto>())!.Id;
         var addItem = await client.SendAsync(HttpMethod.Post,
             $"/api/collections/{collectionId}/items", tokens.AccessToken, new { quoteId = quote.Id });
@@ -61,6 +65,31 @@ public class MigrationsTests(SqlServerContainerFixture sqlServer)
             await db.Collections.CountAsync()
         });
         counts.Should().Equal(4, 1, 1, 1);
+    }
+
+    [Fact]
+    public async Task ChangeCollectionOwnerIdToOwnerKey_KeepsExistingGuidOwnersAsText()
+    {
+        // Arrange: a database at the migration before the change, holding a collection
+        // whose OwnerId is still a uniqueidentifier. The app host is never started.
+        await using var factory = new QuotesApiFactory(sqlServer);
+        var options = new DbContextOptionsBuilder<QuotesDbContext>();
+        options.UseQuotesSqlServer(factory.ConnectionString);
+        await using var db = new QuotesDbContext(options.Options);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261214092029_AddQuoteTagAndCategory");
+        var collectionId = Guid.NewGuid();
+        var legacyOwner = Guid.NewGuid();
+        await db.Database.ExecuteSqlAsync(
+            $"INSERT INTO Collections (Id, Name, OwnerId, Version) VALUES ({collectionId}, {"Legacy"}, {legacyOwner}, 0)");
+
+        // Act
+        await migrator.MigrateAsync();
+
+        // Assert: the row survives and its owner is the same Guid, now as text.
+        var stored = await db.Collections.AsNoTracking().SingleAsync(c => c.Id == collectionId);
+        stored.Name.Should().Be("Legacy");
+        stored.OwnerId.Should().BeEquivalentTo(legacyOwner.ToString()); // SQL Server prints Guids in upper case
     }
 
     [Fact]
