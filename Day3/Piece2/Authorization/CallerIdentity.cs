@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Piece2.Models;
 
 namespace Piece2.Authorization;
 
@@ -7,9 +8,21 @@ namespace Piece2.Authorization;
 // claim is trusted only when it comes from the issuer it belongs to:
 //   Internal JWT (iss = Jwt:Issuer):  permissions in "scope", identity in "sub"
 //   Entra JWT    (iss = Entra issuer): permissions in "roles", identity in "oid"
-// Entra's "scp" (access_as_user) is deliberately never read here.
+// Entra's "scp" (access_as_user) is never a permission; it only tells users from applications.
+// An application (Managed Identity) can hold quotes.read and nothing else, whatever roles it was given.
 public sealed class CallerIdentity(string internalIssuer, IReadOnlyCollection<string> entraIssuers)
 {
+    // Entra marks application tokens with idtyp=app (an optional claim that must be enabled on
+    // the app registration). A missing scp alone is not enough: ID tokens have no scp either.
+    public static bool IsAppOnly(ClaimsPrincipal user) =>
+        user.HasClaim("idtyp", "app") && !user.HasClaim(claim => claim.Type == "scp");
+
+    // Users need no permission to read, only a trusted identity. Applications need quotes.read.
+    public bool CanReadProtectedQuotes(ClaimsPrincipal user) =>
+        IsAppOnly(user)
+            ? HasPermission(user, Permissions.QuotesRead)
+            : GetOwnerKey(user) is not null;
+
     public bool HasPermission(ClaimsPrincipal user, string permission) =>
         GetPermissions(user).Contains(permission);
 
@@ -32,12 +45,19 @@ public sealed class CallerIdentity(string internalIssuer, IReadOnlyCollection<st
             }
         }
 
+        if (IsAppOnly(user))
+            permissions.IntersectWith([Permissions.QuotesRead]);
+
         return permissions;
     }
 
-    // "internal:{sub}" or "entra:{oid}"; null when the caller has no trusted identity.
+    // "internal:{sub}" or "entra:{oid}"; null when the caller has no trusted identity
+    // or is an application, which can never own anything.
     public string? GetOwnerKey(ClaimsPrincipal user)
     {
+        if (IsAppOnly(user))
+            return null;
+
         // The Internal scheme maps "sub" to ClaimTypes.NameIdentifier; accept either name.
         var internalId = user.Claims.FirstOrDefault(claim =>
             (claim.Type == ClaimTypes.NameIdentifier || claim.Type == "sub") &&

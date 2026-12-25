@@ -156,12 +156,21 @@ builder.Services
             var token = authorization["Bearer ".Length..].Trim();
             var handler = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
 
-            if (handler.CanReadToken(token) &&
-                entraIssuers.Contains(
-                    handler.ReadJwtToken(token).Issuer,
-                    StringComparer.OrdinalIgnoreCase))
+            try
             {
-                return "Entra";
+                if (handler.CanReadToken(token) &&
+                    entraIssuers.Contains(
+                        handler.ReadJwtToken(token).Issuer,
+                        StringComparer.OrdinalIgnoreCase))
+                {
+                    return "Entra";
+                }
+            }
+            catch (Exception ex) when (
+                ex is ArgumentException or System.Text.Json.JsonException or NullReferenceException)
+            {
+                // Shaped like a JWT (x.y.z) but not decodable: the token library throws one of these
+                // three, e.g. for the header {"cty":[1]}. The Internal scheme rejects the token (401).
             }
         }
 
@@ -211,17 +220,24 @@ builder.Services
 
     options.Events = new JwtBearerEvents
     {
-        // Only delegated access tokens for this API carry scp=access_as_user.
-        // ID tokens (and app-only tokens) have no scp claim, so they are rejected here.
+        // Two kinds of token are accepted:
+        //   delegated (a user):          scp contains access_as_user
+        //   app-only (Managed Identity): idtyp=app and no scp; what it may do is decided by
+        //                                the policies (quotes.read only, see CallerIdentity)
+        // Anything else, e.g. an ID token (no scp, no idtyp), is rejected here.
         OnTokenValidated = context =>
         {
             var scopes = context.Principal?.FindFirst("scp")?.Value
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
 
-            if (!scopes.Contains(EntraRequiredScope))
+            var isAppOnly =
+                context.Principal is not null && CallerIdentity.IsAppOnly(context.Principal);
+
+            if (!scopes.Contains(EntraRequiredScope) && !isAppOnly)
             {
                 context.Fail(
-                    $"Token is not a delegated access token with the '{EntraRequiredScope}' scope.");
+                    $"Token is neither a delegated access token with the '{EntraRequiredScope}' " +
+                    "scope nor an app-only access token.");
             }
 
             return Task.CompletedTask;
@@ -237,6 +253,8 @@ builder.Services.AddAuthorization(options =>
     {
         policy.AddAuthenticationSchemes("Entra");
         policy.RequireAuthenticatedUser();
+        // Entra users only, as before app-only tokens were accepted.
+        policy.RequireAssertion(context => !CallerIdentity.IsAppOnly(context.User));
     });
 
     // Permission policies: no scheme listed, so they use the default Smart scheme
@@ -251,6 +269,12 @@ builder.Services.AddAuthorization(options =>
     {
         policy.RequireAuthenticatedUser();
         policy.AddRequirements(new PermissionRequirement(Permissions.QuotesAdmin));
+    });
+
+    options.AddPolicy(Policies.QuotesProtectedRead, policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.AddRequirements(new ProtectedReadRequirement());
     });
 
     // Resource-based: evaluated with IAuthorizationService.AuthorizeAsync(user, quote, ...).
@@ -269,6 +293,7 @@ builder.Services.AddSingleton(new CallerIdentity(
     entraIssuers));
 
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
+builder.Services.AddSingleton<IAuthorizationHandler, ProtectedReadHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, QuoteOwnerOrAdminHandler>();
 
 // Basic liveness check: reports Healthy while the process can serve requests.
@@ -307,16 +332,19 @@ if (app.Environment.IsDevelopment())
 
 await app.ApplyMigrationsAsync(app.Lifetime.ApplicationStopping);
 
-// Create development users and their permissions only in the Development environment.
-if (app.Environment.IsDevelopment())
-{
-    using (var scope = app.Services.CreateScope())
-    {
-        var db = scope.ServiceProvider
-            .GetRequiredService<QuotesDbContext>();
+// Create development users and their permissions only in the Development environment on SQLite.
+// A SQL Server database can be shared or in Azure, so it never gets the repository password.
+bool allowDevelopmentPassword;
 
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider
+        .GetRequiredService<QuotesDbContext>();
+
+    allowDevelopmentPassword = app.Environment.IsDevelopment() && db.Database.IsSqlite();
+
+    if (allowDevelopmentPassword)
         await DevelopmentUserSeeder.SeedAsync(db);
-    }
 }
 
 // Create the configured admin user in any environment (including Production)
@@ -329,7 +357,16 @@ using (var scope = app.Services.CreateScope())
         .CreateLogger(typeof(ConfiguredUserSeeder).FullName!);
 
     await ConfiguredUserSeeder.SeedAsync(
-        db, app.Configuration, logger, app.Lifetime.ApplicationStopping);
+        db, app.Configuration, logger, app.Lifetime.ApplicationStopping,
+        rejectDevelopmentPassword: !allowDevelopmentPassword);
+
+    // Everywhere else the reader/creator/test accounts exist only when
+    // DevelopmentUsers:Enabled is true and DevelopmentUsers:Password is set.
+    if (!allowDevelopmentPassword)
+    {
+        await DevelopmentUserSeeder.SeedConfiguredAsync(
+            db, app.Configuration, logger, app.Lifetime.ApplicationStopping);
+    }
 }
 
 app.Run();

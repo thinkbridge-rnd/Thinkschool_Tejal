@@ -10,6 +10,12 @@ public static class Permissions
     // Update/delete any quote, regardless of who created it.
     public const string QuotesAdmin = "quotes.admin";
 
+    // Entra App Role for applications only (e.g. a Function's Managed Identity): read
+    // GET /api/quotes/protected. Deliberately not in All: it is never stored for a user,
+    // and ConfiguredUserSeeder grants everything in All.
+    public const string QuotesRead = "quotes.read";
+
+    // The permissions a user account can hold.
     public static IReadOnlyCollection<string> All { get; } =
     [
         QuotesWrite,

@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- SQL Server migrations for QuotesDbContext. The application itself runs on SQLite
-       (Piece2/Migrations); this set is used where the API runs against SQL Server,
-       e.g. the Testcontainers-based Quotes.Tests.Integration. -->
+  <!-- SQL Server migrations for QuotesDbContext. The application uses SQLite by default
+       (Piece2/Migrations); this set is for SQL Server: the Azure SQL script in Scripts/ and
+       the Testcontainers-based Quotes.Tests.Integration. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

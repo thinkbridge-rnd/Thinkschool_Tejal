@@ -178,6 +178,35 @@ public class AuthEndpointsTests(SqlServerContainerFixture sqlServer)
         family.Should().HaveCount(2).And.OnlyContain(t => t.RevokedAt == reuseTime);
     }
 
+    // Without serializable isolation both requests could see the token as active and both succeed.
+    [Fact]
+    public async Task Refresh_SameTokenUsedConcurrently_AtMostOneSucceedsAndReuseRevokesTheFamily()
+    {
+        // Arrange
+        await using var factory = new QuotesApiFactory(sqlServer);
+        using var client = factory.CreateClient();
+        await factory.SeedUsersAsync();
+
+        for (var round = 0; round < 5; round++)
+        {
+            var login = await client.LoginAsync(Accounts.Creator);
+
+            // Act
+            var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
+                client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = login.RefreshToken })));
+
+            // Assert: one winner; the others are reuse (401), never an error.
+            responses.Select(r => r.StatusCode).Should().BeEquivalentTo(
+            [
+                HttpStatusCode.OK, HttpStatusCode.Unauthorized,
+                HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized
+            ]);
+        }
+
+        var active = await factory.WithDbAsync(db => db.RefreshTokens.CountAsync(t => t.RevokedAt == null));
+        active.Should().Be(0);
+    }
+
     [Fact]
     public async Task Logout_ValidRefreshToken_Returns204AndTokenCanNoLongerRefresh()
     {

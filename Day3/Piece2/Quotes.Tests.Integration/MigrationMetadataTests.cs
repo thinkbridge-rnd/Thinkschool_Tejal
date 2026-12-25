@@ -15,7 +15,8 @@ public class MigrationMetadataTests
         "20261209142728_InitialSqlServer",
         "20261214033359_AddQuoteCreatedAt",
         "20261214092029_AddQuoteTagAndCategory",
-        "20261223034018_ChangeCollectionOwnerIdToOwnerKey"
+        "20261223034018_ChangeCollectionOwnerIdToOwnerKey",
+        "20261225120450_AddUniqueUserEmail"
     ];
 
     [Fact]
