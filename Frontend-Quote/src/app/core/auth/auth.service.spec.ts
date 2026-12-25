@@ -17,6 +17,9 @@ describe('AuthService + authInterceptor', () => {
   let httpMock: HttpTestingController;
 
   beforeEach(() => {
+    // Test files can share one browser environment, so remove what other specs stored (e.g. the page size).
+    localStorage.clear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting()],
     });
