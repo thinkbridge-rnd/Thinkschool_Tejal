@@ -16,7 +16,7 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223034018_ChangeCollectionOwnerIdToOwnerKey";
+    public override string LastMigrationId => "20261225120450_AddUniqueUserEmail";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -137,13 +137,17 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Email")
                     .IsRequired()
-                    .HasColumnType("nvarchar(max)");
+                    .HasMaxLength(256)
+                    .HasColumnType("nvarchar(256)");
 
                 b.Property<string>("PasswordHash")
                     .IsRequired()
                     .HasColumnType("nvarchar(max)");
 
                 b.HasKey("Id");
+
+                b.HasIndex("Email")
+                    .IsUnique();
 
                 b.ToTable("Users");
             });

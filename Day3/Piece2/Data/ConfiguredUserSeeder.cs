@@ -6,6 +6,7 @@ namespace Piece2.Data;
 public enum SeedUserResult
 {
     Disabled,             // SeedUser:Enabled is missing, false or not a valid boolean.
+    DevelopmentPasswordRejected, // SeedUser:Password is the development password from this repository.
     MissingConfiguration, // Enabled, but SeedUser:Email or SeedUser:Password is empty.
     Created,              // New user created with a BCrypt hash and all permissions.
     PermissionsUpdated,   // User existed; missing permissions were granted.
@@ -30,7 +31,8 @@ public static class ConfiguredUserSeeder
         QuotesDbContext db,
         IConfiguration configuration,
         ILogger logger,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool rejectDevelopmentPassword = false)
     {
         var section = configuration.GetSection(SectionName);
 
@@ -51,6 +53,24 @@ public static class ConfiguredUserSeeder
             return SeedUserResult.MissingConfiguration;
         }
 
+        if (rejectDevelopmentPassword && DevelopmentUserSeeder.IsDevelopmentPassword(password))
+        {
+            logger.LogError(
+                "SeedUser:Password is the development password from the repository. " +
+                "It is allowed only in Development with SQLite. No user was created.");
+            return SeedUserResult.DevelopmentPasswordRejected;
+        }
+
+        return await SeedRetry.RunAsync(db, () => CreateOrUpdateAsync(db, rawEmail, password, logger, ct));
+    }
+
+    private static async Task<SeedUserResult> CreateOrUpdateAsync(
+        QuotesDbContext db,
+        string rawEmail,
+        string password,
+        ILogger logger,
+        CancellationToken ct)
+    {
         // Same normalization and lookup as POST /api/auth/login.
         var email = rawEmail.Trim().ToLowerInvariant();
 

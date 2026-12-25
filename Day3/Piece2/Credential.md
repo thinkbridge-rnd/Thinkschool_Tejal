@@ -59,15 +59,39 @@ dotnet ef database update
 dotnet run --project Piece2.csproj
 ```
 
-The application also applies pending database migrations automatically during startup.
+On SQLite (the default) the application also applies pending migrations during startup.
+
+### SQL Server / Azure SQL
+
+| Setting | Value |
+|---|---|
+| `Database__Provider` | `SqlServer` (default: `Sqlite`) |
+| `Database__MigrateOnStartup` | Leave unset: off for SQL Server, on for SQLite |
+| `ConnectionStrings__Quotes` | `Server=tcp:<server>.database.windows.net;Database=<db>;Authentication=Active Directory Managed Identity;Encrypt=True` |
+
+Apply `Piece2.Migrations.SqlServer/Scripts/azure-sql-schema.sql` before the first start. It is safe
+to run again. After adding a migration, regenerate it:
+
+```powershell
+dotnet ef migrations script --idempotent --project Piece2.Migrations.SqlServer --startup-project Piece2.Migrations.SqlServer -o Piece2.Migrations.SqlServer/Scripts/azure-sql-schema.sql
+```
 
 ## Development Test Credentials
 
-> **Development only.** These accounts are created only when the application runs in the
-> `Development` environment. They are never seeded in any other environment.
-> Do not use them, or this password, in production.
+> **Development only.** This password works only in the `Development` environment with SQLite, and in tests.
+> Everywhere else the application refuses to create accounts with it.
 
-On every Development startup, `Data/DevelopmentUserSeeder.cs` creates any missing account
+Outside Development, and in Development with SQL Server, no account is created unless it is configured explicitly. Keep both passwords
+in secrets (e.g. Container App secrets), never in a file:
+
+| Settings | Creates |
+|---|---|
+| `SeedUser__Enabled=true`, `SeedUser__Email`, `SeedUser__Password` | The admin |
+| `DevelopmentUsers__Enabled=true`, `DevelopmentUsers__Password` | The reader, creator and test accounts below |
+
+An existing account always keeps its password, even when the secret changes.
+
+On every Development startup with SQLite, `Data/DevelopmentUserSeeder.cs` creates any missing account
 and corrects each account's permissions to match this table (missing permissions are added,
 extra ones removed). All accounts share the same development password: `Test@12345`.
 
@@ -98,7 +122,8 @@ Two token types are accepted (the `Smart` scheme picks one by the token's `iss`)
 | Caller | Permissions come from | Identity stored as `CreatedBy` |
 |---|---|---|
 | Internal JWT (`iss` = `Jwt:Issuer`) | `scope` claim, filled from the `UserPermissions` table at login/refresh | `internal:{sub}` |
-| Microsoft Entra JWT | `roles` claim (Entra App Roles `quotes.write`, `quotes.admin`) | `entra:{oid}` |
+| Microsoft Entra JWT, user (`scp` has `access_as_user`) | `roles` claim (Entra App Roles `quotes.write`, `quotes.admin`) | `entra:{oid}` |
+| Microsoft Entra JWT, application such as a Managed Identity (`idtyp` = `app`, no `scp`) | `roles` claim, but only `quotes.read` counts | Cannot own anything |
 
 A claim is only trusted when it comes from the issuer it belongs to. Entra's `access_as_user`
 scope only proves the token is meant for this API; it is **not** a quote permission.
@@ -106,6 +131,7 @@ scope only proves the token is meant for this API; it is **not** a quote permiss
 | Endpoint | Rule |
 |---|---|
 | `GET /api/quotes`, `GET /api/quotes/{id}` | Public; everyone sees all quotes |
+| `GET /api/quotes/protected` | Any signed-in user, or an application with `quotes.read`; same body as `GET /api/quotes` |
 | `POST /api/quotes` | `quotes.write`; the creator is taken from the token, never the body |
 | `PUT /api/quotes/{id}` | `quotes.write`, **and** own quote or `quotes.admin` |
 | `DELETE /api/quotes/{id}` | `quotes.write`, **and** own quote or `quotes.admin` |

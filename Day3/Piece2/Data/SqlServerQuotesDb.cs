@@ -1,22 +1,25 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Piece2.Data;
 using Piece2.Models;
 
-namespace Piece2.Migrations.SqlServer;
+namespace Piece2.Data;
 
-// The single place that configures QuotesDbContext for SQL Server. Used by the design-time
-// factory (dotnet ef) and by the SQL Server integration tests, so the model the migrations
-// were generated from is exactly the model the tests run against.
+// The single place that configures QuotesDbContext for SQL Server. Used by the app, the
+// design-time factory (dotnet ef) and the SQL Server integration tests, so all of them share
+// the model the migrations were generated from.
 public static class SqlServerQuotesDb
 {
-    public static readonly string MigrationsAssembly =
-        typeof(SqlServerQuotesDb).Assembly.GetName().Name!;
+    // By name: that project references this one, so it cannot be referenced back. It is loaded
+    // only to run migrations, and is not part of the published app.
+    public const string MigrationsAssembly = "Piece2.Migrations.SqlServer";
 
     public static DbContextOptionsBuilder UseQuotesSqlServer(
         this DbContextOptionsBuilder options, string connectionString) =>
         options
-            .UseSqlServer(connectionString, sql => sql.MigrationsAssembly(MigrationsAssembly))
+            .UseSqlServer(connectionString, sql => sql
+                .MigrationsAssembly(MigrationsAssembly)
+                // Azure SQL drops connections now and then, and a paused database refuses the first ones.
+                .EnableRetryOnFailure())
             .ReplaceService<IModelCustomizer, SqlServerQuotesModelCustomizer>();
 }
 
@@ -34,5 +37,13 @@ public sealed class SqlServerQuotesModelCustomizer(ModelCustomizerDependencies d
         modelBuilder.Entity<RefreshToken>()
             .Property(token => token.Token)
             .HasMaxLength(64);
+
+        // One account per email, also when two replicas seed at the same moment.
+        // 256 characters because, again, nvarchar(max) cannot be indexed.
+        modelBuilder.Entity<User>(user =>
+        {
+            user.Property(entity => entity.Email).HasMaxLength(256);
+            user.HasIndex(entity => entity.Email).IsUnique();
+        });
     }
 }

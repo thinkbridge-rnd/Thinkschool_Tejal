@@ -10,6 +10,22 @@ namespace Piece2.Extensions;
 
 public static class InfrastructureExtensions
 {
+    // "Sqlite" (default: local development and tests) or "SqlServer" (Azure SQL).
+    public const string ProviderKey = "Database:Provider";
+
+    // Default: true for SQLite, false for SQL Server, where the schema is applied from a reviewed
+    // script and the app's identity has no permission to change it.
+    public const string MigrateOnStartupKey = "Database:MigrateOnStartup";
+
+    private static bool UsesSqlServer(IConfiguration configuration) =>
+        configuration[ProviderKey]?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "sqlite" => false,
+            "sqlserver" => true,
+            var other => throw new InvalidOperationException(
+                $"'{ProviderKey}' must be 'Sqlite' or 'SqlServer', not '{other}'.")
+        };
+
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -18,8 +34,15 @@ public static class InfrastructureExtensions
             configuration.GetConnectionString("Quotes")
             ?? "Data Source=quotes.db";
 
+        var usesSqlServer = UsesSqlServer(configuration);
+
         services.AddDbContext<QuotesDbContext>(options =>
-            options.UseSqlite(connectionString));
+        {
+            if (usesSqlServer)
+                options.UseQuotesSqlServer(connectionString);
+            else
+                options.UseSqlite(connectionString);
+        });
 
         // Bound from the configuration pipeline: appsettings.json < appsettings.{Environment}.json
         // < user secrets (Development) < environment variables. Checked at startup.
@@ -45,6 +68,12 @@ public static class InfrastructureExtensions
         this WebApplication app,
         CancellationToken ct)
     {
+        var migrateOnStartup = app.Configuration.GetValue(
+            MigrateOnStartupKey, defaultValue: !UsesSqlServer(app.Configuration));
+
+        if (!migrateOnStartup)
+            return;
+
         using var scope = app.Services.CreateScope();
 
         var db = scope.ServiceProvider

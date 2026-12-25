@@ -17,63 +17,11 @@ public static class QuoteEndpoints
     {
         var group = app.MapGroup("/api/quotes");
 
-        group.MapGet("/", async (
-            int? page,
-            int? size,
-            IQuoteRepositories repository,
-            ILoggerFactory loggerFactory,
-            CancellationToken ct) =>
-        {
-            var logger = loggerFactory.CreateLogger("Piece2.Endpoints.QuoteEndpoints");
+        group.MapGet("/", GetQuotesPageAsync);
 
-            logger.LogInformation(
-                "GET quotes request received with page {RequestedPage} and size {RequestedPageSize}",
-                page, size);
-
-            var currentPage = page ?? 1;
-            var pageSize = size ?? 10;
-
-            var errors = new Dictionary<string, string[]>();
-
-            if (currentPage < 1)
-                errors["page"] = ["Page must be at least 1."];
-
-            if (pageSize < 1 || pageSize > 100)
-                errors["size"] = ["Size must be between 1 and 100."];
-
-            if (errors.Count > 0)
-            {
-                logger.LogWarning(
-                    "GET quotes request rejected: invalid paging page {Page}, size {PageSize}",
-                    currentPage, pageSize);
-
-                return Results.ValidationProblem(errors);
-            }
-
-            var (items, totalCount) =
-                await repository.GetPagedAsync(
-                    currentPage, pageSize, ct);
-
-            logger.LogInformation(
-                "Retrieved {ItemCount} of {TotalCount} quotes for page {Page}, size {PageSize}",
-                items.Count, totalCount, currentPage, pageSize);
-
-            var totalPages = (int)Math.Ceiling(
-                (double)totalCount / pageSize);
-
-            logger.LogInformation(
-                "GET quotes request completed with status {StatusCode}, page {Page} of {TotalPages}",
-                StatusCodes.Status200OK, currentPage, totalPages);
-
-            return Results.Ok(new
-            {
-                page = currentPage,
-                size = pageSize,
-                totalCount,
-                totalPages,
-                items
-            });
-        });
+        // Same list, but only for signed-in users and applications with quotes.read.
+        group.MapGet("/protected", GetQuotesPageAsync)
+            .RequireAuthorization(Policies.QuotesProtectedRead);
 
         // Read side (CQRS): screen-specific Latest Quotes feed. Public, like the other GETs.
         group.MapGet("/latest", async (
@@ -218,6 +166,65 @@ public static class QuoteEndpoints
             return Results.NoContent();
         }).RequireAuthorization(Policies.QuotesWrite);
         return app;
+    }
+
+    // Shared by GET /api/quotes (public) and GET /api/quotes/protected.
+    private static async Task<IResult> GetQuotesPageAsync(
+        int? page,
+        int? size,
+        IQuoteRepositories repository,
+        ILoggerFactory loggerFactory,
+        CancellationToken ct)
+    {
+        var logger = loggerFactory.CreateLogger("Piece2.Endpoints.QuoteEndpoints");
+
+        logger.LogInformation(
+            "GET quotes request received with page {RequestedPage} and size {RequestedPageSize}",
+            page, size);
+
+        var currentPage = page ?? 1;
+        var pageSize = size ?? 10;
+
+        var errors = new Dictionary<string, string[]>();
+
+        if (currentPage < 1)
+            errors["page"] = ["Page must be at least 1."];
+
+        if (pageSize < 1 || pageSize > 100)
+            errors["size"] = ["Size must be between 1 and 100."];
+
+        if (errors.Count > 0)
+        {
+            logger.LogWarning(
+                "GET quotes request rejected: invalid paging page {Page}, size {PageSize}",
+                currentPage, pageSize);
+
+            return Results.ValidationProblem(errors);
+        }
+
+        var (items, totalCount) =
+            await repository.GetPagedAsync(
+                currentPage, pageSize, ct);
+
+        logger.LogInformation(
+            "Retrieved {ItemCount} of {TotalCount} quotes for page {Page}, size {PageSize}",
+            items.Count, totalCount, currentPage, pageSize);
+
+        var totalPages = (int)Math.Ceiling(
+            (double)totalCount / pageSize);
+
+        logger.LogInformation(
+            "GET quotes request completed with status {StatusCode}, page {Page} of {TotalPages}",
+            StatusCodes.Status200OK, currentPage, totalPages);
+
+        return Results.Ok(new
+        {
+            page = currentPage,
+            size = pageSize,
+            totalCount,
+            totalPages,
+            items
+        });
     }
 
     private static Dictionary<string, string[]> GetCreationErrors(
