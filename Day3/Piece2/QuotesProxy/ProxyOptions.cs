@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 
 namespace QuotesProxy;
@@ -16,7 +17,7 @@ public sealed class ProxyOptions
 }
 
 // Runs at startup, so a missing or unsafe setting stops the app instead of failing requests.
-public sealed class ProxyOptionsValidator : IValidateOptions<ProxyOptions>
+public sealed partial class ProxyOptionsValidator : IValidateOptions<ProxyOptions>
 {
     public ValidateOptionsResult Validate(string? name, ProxyOptions options)
     {
@@ -29,16 +30,22 @@ public sealed class ProxyOptionsValidator : IValidateOptions<ProxyOptions>
                 "(http is allowed for localhost).");
         }
 
-        if (!options.BackendScope.EndsWith("/.default", StringComparison.Ordinal) ||
-            !Uri.TryCreate(options.BackendScope, UriKind.Absolute, out _))
-        {
+        if (!EntraScope().IsMatch(options.BackendScope))
             errors.Add("Proxy:BackendScope must look like api://<backend app id>/.default.");
-        }
 
         return errors.Count == 0
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(errors);
     }
+
+    // The backend's Entra identifier, then /.default. The identifier is an Application ID URI
+    // (api://name or https://host, each with an optional path) or a client ID (GUID).
+    // A pattern instead of Uri.TryCreate, which on Linux accepts "/.default" as a file path.
+    [GeneratedRegex(
+        @"\A(?:(?:api|https)://[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*" +
+        @"|[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})/\.default\z",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex EntraScope();
 
     // Tokens and passwords go to this address, so plain http is refused except on this machine.
     private static bool IsSafeBaseUrl(string value) =>
