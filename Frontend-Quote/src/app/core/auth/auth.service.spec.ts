@@ -37,6 +37,8 @@ describe('AuthService + authInterceptor', () => {
   }
 
   it('stores the session in memory only and reads permissions from the scope claim', async () => {
+    localStorage.clear();
+    sessionStorage.clear();
     await logIn('quotes.write quotes.admin');
 
     expect(auth.isAuthenticated()).toBe(true);
