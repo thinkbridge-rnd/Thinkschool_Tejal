@@ -13,10 +13,14 @@ export function fakeJwt(claims: object): string {
  * Logs in through the real AuthService.login(): answers its POST /api/auth/login like the
  * backend does, so tests exercise the actual session signal instead of a fake flag.
  */
-export async function logIn(auth: AuthService, httpMock: HttpTestingController): Promise<void> {
+export async function logIn(
+  auth: AuthService,
+  httpMock: HttpTestingController,
+  baseUrl = '/api',
+): Promise<void> {
   const done = firstValueFrom(auth.login('reader@piece2.local', 'pw'));
   httpMock
-    .expectOne('/api/auth/login')
+    .expectOne(`${baseUrl}/auth/login`)
     .flush({ access_token: fakeJwt({ scope: 'quotes.write' }), refresh_token: 'refresh-1', expires_in: 900 });
   await done;
 }

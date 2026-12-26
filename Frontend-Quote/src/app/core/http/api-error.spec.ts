@@ -34,6 +34,14 @@ describe('toApiError', () => {
     expect(toApiError(new HttpErrorResponse({ status })).message).toContain(text);
   });
 
+  it.each([
+    [413, 'The request body is too large.', 'The request body is too large.'],
+    [415, 'The request body must be JSON.', 'The request body must be JSON.'],
+    [502, 'The quotes service is unavailable.', 'The API is unavailable right now.'],
+  ])('describes the Function proxy\'s own %i error', (status, title, message) => {
+    expect(toApiError(new HttpErrorResponse({ status, error: { title, status } })).message).toContain(message);
+  });
+
   it('reports an empty-body 500 (dev proxy, backend not running) as "API unavailable"', () => {
     // Observed for real: ng serve's proxy answers 500 text/plain with an empty body when :5103 is down.
     const error = toApiError(new HttpErrorResponse({ status: 500, error: '' }));

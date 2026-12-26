@@ -45,13 +45,20 @@ npm start          # ng serve → http://localhost:4200
 
 ### Configuration
 
-- The API base URL lives only in `src/environments/environment*.ts` (`apiBaseUrl: '/api'`). It is exposed
-  through the `API_BASE_URL` injection token (`core/http/api-base-url.ts`), and services build every request URL from it.
+- The API base URL (`apiBaseUrl`) lives only in `src/environments/`:
+  - **Development** (`environment.development.ts`): `/api`. `ng serve` and the unit tests use this file in place of
+    `environment.ts`.
+  - **Production** (`environment.production.ts`, re-exported by `environment.ts`):
+    `https://func-thinkschool-quotes-proxy.azurewebsites.net/api`.
+- The base URL is exposed through the `API_BASE_URL` injection token (`core/http/api-base-url.ts`), and services build
+  every request URL from it.
 - `proxy.conf.json` makes `ng serve` forward `/api/*` to `http://localhost:5103`. **Why a proxy:**
   the backend has no CORS policy. With the proxy, the browser sees the API on its own origin (`localhost:4200`),
   so no CORS is needed and the backend stays unchanged. To use a different backend port, change `target`.
-- For a deployed build, serve the app and the API from the same origin (a reverse proxy), or set `apiBaseUrl` to the
-  API's absolute URL. Pointing it at a different origin would require the backend to allow that origin through CORS.
+- In production the browser calls the Azure Function proxy (`Day3/Piece2/QuotesProxy`) directly, and the Function calls
+  the backend. The site and the Function have different origins, so the Function App's CORS settings allow the deployed
+  Static Web App (`https://brave-sky-0108af000.6.azurestaticapps.net`). **A new frontend domain must be added there too**,
+  or the browser blocks its API calls.
 - No secrets live in the frontend. Login tokens are kept **in memory only** (a signal in `AuthService`) and are never
   put in `localStorage`. Reloading the page logs you out.
 
@@ -99,7 +106,7 @@ src/app/
     components/quote-form.ts        reactive create form, mirrors backend validation
     components/quote-detail.ts      single quote (selected via route id)
     components/quote-browser.ts     read-only list + detail side by side; switchMap drops stale responses
-src/environments/                   apiBaseUrl per build configuration
+src/environments/                   apiBaseUrl per build: environment.production.ts, environment.development.ts
 src/testing/quotes.ts               test data shaped like the real API JSON
 ```
 
