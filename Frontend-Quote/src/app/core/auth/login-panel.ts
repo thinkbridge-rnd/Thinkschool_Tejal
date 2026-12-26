@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
 import { finalize } from 'rxjs';
 import { toApiError } from '../http/api-error';
 import { AuthService } from './auth.service';
@@ -39,6 +40,7 @@ import { AuthService } from './auth.service';
 export class LoginPanel {
   protected readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     email: ['', [Validators.required, Validators.email]],
@@ -77,13 +79,9 @@ export class LoginPanel {
   }
 
   protected logout(): void {
-    this.busy.set(true);
-    this.auth
-      .logout()
-      .pipe(
-        finalize(() => this.busy.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe();
+    // Not tied to this component: opening /login destroys it, which would cancel the request.
+    this.auth.logout().subscribe();
+    // Guards run only on navigation, so an open protected page would otherwise stay visible.
+    void this.router.navigateByUrl('/login');
   }
 }
