@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, finalize, map, of } from 'rxjs';
+import { Observable, catchError, map, of } from 'rxjs';
 import { API_BASE_URL } from '../http/api-base-url';
 
 /** Response of POST /api/auth/login (snake_case, as the backend sends it). */
@@ -56,19 +56,19 @@ export class AuthService {
       );
   }
 
-  /** Revokes the refresh token on the server, then forgets the session even if that call fails. */
+  /** Forgets the session at once, then revokes the refresh token on the server. A failed call is ignored. */
   logout(): Observable<void> {
     const session = this.session();
     if (!session) {
       return of(undefined);
     }
 
+    this.clearSession();
     return this.http
       .post<void>(`${this.baseUrl}/auth/logout`, { refreshToken: session.refreshToken })
       .pipe(
         catchError(() => of(undefined)),
         map(() => undefined),
-        finalize(() => this.clearSession()),
       );
   }
 
