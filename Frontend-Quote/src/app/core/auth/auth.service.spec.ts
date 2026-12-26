@@ -96,6 +96,17 @@ describe('AuthService + authInterceptor', () => {
     expect(auth.isAuthenticated()).toBe(true);
   });
 
+  it('logs out when the server answers 204 with no body', async () => {
+    await logIn('quotes.write');
+
+    const done = firstValueFrom(auth.logout());
+    httpMock.expectOne('/api/auth/logout').flush(null, { status: 204, statusText: 'No Content' });
+    await done;
+
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(auth.sessionMessage()).toBeNull();
+  });
+
   it('revokes the refresh token on logout and clears the session even if that call fails', async () => {
     await logIn('quotes.write');
 
