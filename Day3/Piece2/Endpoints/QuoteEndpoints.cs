@@ -7,6 +7,7 @@ using Piece2.Commands;
 using Piece2.Models;
 using Piece2.Queries;
 using Piece2.Repositories;
+using Piece2.Services;
 
 namespace Piece2.Endpoints;
 
@@ -46,6 +47,7 @@ public static class QuoteEndpoints
             CreateQuoteRequest request,
             ClaimsPrincipal user,
             CreateQuoteCommandHandler handler,
+            IBackgroundTaskQueue backgroundTasks,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -69,6 +71,11 @@ public static class QuoteEndpoints
                     logger.LogInformation(
                         "Created quote {QuoteId} by {Author}",
                         quote.Id, quote.Author);
+
+                    // The quote is already saved, so a client that disconnects now must not
+                    // cancel this: the request's token is deliberately not used.
+                    await backgroundTasks.EnqueueAsync(
+                        CreateAuditTask(quote.Id, quote.Author), CancellationToken.None);
 
                     return Results.Created(
                         $"/api/quotes/{quote.Id}", quote);
@@ -226,6 +233,21 @@ public static class QuoteEndpoints
             items
         });
     }
+
+    // Runs after the request, on the background worker. A separate static method, so the
+    // delegate can capture only these two values and nothing from the request.
+    private static Func<IServiceProvider, CancellationToken, Task> CreateAuditTask(
+        Guid quoteId, string author) =>
+        (services, _) =>
+        {
+            services.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("Piece2.Endpoints.QuoteEndpoints")
+                .LogInformation(
+                    "Audit: quote {QuoteId} was created with author {Author}",
+                    quoteId, author);
+
+            return Task.CompletedTask;
+        };
 
     private static Dictionary<string, string[]> GetCreationErrors(
         QuoteCreationError error)

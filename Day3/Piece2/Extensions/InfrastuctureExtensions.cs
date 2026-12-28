@@ -61,6 +61,9 @@ public static class InfrastructureExtensions
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddSingleton<IRefreshTokenService, RefreshTokenService>();
         services.AddSingleton<RefreshTokenRotation>();
+        // One queue for the whole application: requests write to it, the worker reads from it.
+        services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
+        services.AddHostedService<BackgroundTaskWorker>();
         return services;
     }
 
