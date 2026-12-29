@@ -14,6 +14,12 @@ public class QuotesDbContext(DbContextOptions<QuotesDbContext> options) : DbCont
 
     public DbSet<RefreshToken> RefreshTokens { get; set; }
 
+    public DbSet<ProcessedMessage> ProcessedMessages { get; set; }
+
+    public DbSet<QuoteAuditEntry> QuoteAuditEntries { get; set; }
+
+    public DbSet<QuoteNotification> QuoteNotifications { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
 
@@ -112,5 +118,26 @@ public class QuotesDbContext(DbContextOptions<QuotesDbContext> options) : DbCont
             user.Navigation(entity => entity.Permissions)
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
         });
+
+        modelBuilder.Entity<ProcessedMessage>(message =>
+        {
+            // Also what stops two concurrent deliveries from both being processed.
+            message.HasKey(entity => new { entity.Subscription, entity.MessageId });
+            message.Property(entity => entity.Subscription)
+                .HasMaxLength(50);
+            // Service Bus allows message ids of up to 128 characters.
+            message.Property(entity => entity.MessageId)
+                .HasMaxLength(128);
+        });
+
+        // QuoteId is not a foreign key in either table: these rows are history of their own.
+        modelBuilder.Entity<QuoteAuditEntry>()
+            .Property(entry => entry.Author)
+            .HasMaxLength(200);
+
+        // Longer than Author, which the text contains.
+        modelBuilder.Entity<QuoteNotification>()
+            .Property(notification => notification.Text)
+            .HasMaxLength(300);
     }
 }

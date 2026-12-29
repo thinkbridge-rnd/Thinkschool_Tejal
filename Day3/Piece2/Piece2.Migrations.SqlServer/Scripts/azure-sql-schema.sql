@@ -242,3 +242,57 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229045623_AddMessageProcessing'
+)
+BEGIN
+    CREATE TABLE [ProcessedMessages] (
+        [Subscription] nvarchar(50) NOT NULL,
+        [MessageId] nvarchar(128) NOT NULL,
+        [ProcessedAt] datetime2 NOT NULL,
+        CONSTRAINT [PK_ProcessedMessages] PRIMARY KEY ([Subscription], [MessageId])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229045623_AddMessageProcessing'
+)
+BEGIN
+    CREATE TABLE [QuoteAuditEntries] (
+        [Id] uniqueidentifier NOT NULL,
+        [QuoteId] uniqueidentifier NOT NULL,
+        [Author] nvarchar(200) NOT NULL,
+        [CreatedAt] datetime2 NOT NULL,
+        CONSTRAINT [PK_QuoteAuditEntries] PRIMARY KEY ([Id])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229045623_AddMessageProcessing'
+)
+BEGIN
+    CREATE TABLE [QuoteNotifications] (
+        [Id] uniqueidentifier NOT NULL,
+        [QuoteId] uniqueidentifier NOT NULL,
+        [Text] nvarchar(300) NOT NULL,
+        [CreatedAt] datetime2 NOT NULL,
+        CONSTRAINT [PK_QuoteNotifications] PRIMARY KEY ([Id])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229045623_AddMessageProcessing'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261229045623_AddMessageProcessing', N'11.0.0');
+END;
+
+COMMIT;
+GO
+

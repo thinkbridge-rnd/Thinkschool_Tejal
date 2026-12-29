@@ -15,7 +15,7 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223033953_ChangeCollectionOwnerIdToOwnerKey";
+    public override string LastMigrationId => "20261229045612_AddMessageProcessing";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -45,6 +45,24 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("Collections");
+            });
+
+        modelBuilder.Entity("Piece2.Models.ProcessedMessage", b =>
+            {
+                b.Property<string>("Subscription")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("MessageId")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("ProcessedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Subscription", "MessageId");
+
+                b.ToTable("ProcessedMessages");
             });
 
         modelBuilder.Entity("Piece2.Models.Quote", b =>
@@ -84,6 +102,50 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("Quotes");
+            });
+
+        modelBuilder.Entity("Piece2.Models.QuoteAuditEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Author")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("QuoteId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("QuoteAuditEntries");
+            });
+
+        modelBuilder.Entity("Piece2.Models.QuoteNotification", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("QuoteId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("QuoteNotifications");
             });
 
         modelBuilder.Entity("Piece2.Models.RefreshToken", b =>

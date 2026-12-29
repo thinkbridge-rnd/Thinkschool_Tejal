@@ -15,6 +15,8 @@ The API supports three permission levels:
 
 The main objective is to ensure that users can perform only the operations allowed by their permissions and that quote ownership is verified securely on the server.
 
+Creating a quote can also publish an event through Azure Service Bus. See [Section 17](#17-service-bus-messaging).
+
 ### Technologies Used
 
 - C#
@@ -24,6 +26,7 @@ The main objective is to ensure that users can perform only the operations allow
 - JWT Bearer Authentication
 - Microsoft Entra ID
 - ASP.NET Core Authorization Policies
+- Azure Service Bus with Managed Identity
 - xUnit and Integration Testing
 
 ---
@@ -780,3 +783,196 @@ Internal users receive permissions from the database, which are included in thei
 The result is a Quotes API that supports both internal and Entra authentication while enforcing Reader, Creator, and Admin access rules.
 
 **The key design principle is that authentication identifies the caller, permissions determine what operations they can perform, and ownership determines which quote they can modify.**
+
+---
+
+## 17. Service Bus Messaging
+
+When a quote is created, the API publishes an event to an Azure Service Bus topic. Two subscriptions each receive their own copy and process it independently.
+
+Messaging is **off by default**. It turns on only when `ServiceBus:FullyQualifiedNamespace` is set. Without it, the API works as described in the sections above and needs no broker.
+
+### 17.1 Architecture
+
+```mermaid
+flowchart LR
+    A["POST /api/quotes<br/>saves the quote"] --> Q["In-memory<br/>background queue"]
+    Q --> P["QuoteEventPublisher"]
+    P --> T(["Topic<br/>quote-events"])
+    T --> S1(["Subscription<br/>audit"])
+    T --> S2(["Subscription<br/>notifications"])
+    S1 --> C1["Processor<br/>2 concurrent calls"]
+    S2 --> C2["Processor<br/>2 concurrent calls"]
+    C1 --> H1["AuditQuoteCreatedHandler"]
+    C2 --> H2["NotificationQuoteCreatedHandler"]
+    H1 --> D[("Database")]
+    H2 --> D
+    S1 -. "malformed, or 3 failed deliveries" .-> X1(["Dead-letter queue"])
+    S2 -. "malformed, or 3 failed deliveries" .-> X2(["Dead-letter queue"])
+```
+
+1. **Save, then enqueue.** Only after the quote is saved does the endpoint add a publishing task to the background queue. The response does not wait for publishing.
+2. **Publish.** `QuoteEventPublisher` sends one JSON message to `quote-events`.
+3. **Fan out.** The subscriptions have no filters, so both receive every message.
+4. **Compete.** `QuoteEventConsumer` runs one processor per subscription, each handling up to two messages at once. Every extra running copy of the API adds two more consumers per subscription. Each message is delivered to one consumer at a time.
+5. **Handle.** The handler saves its result, and only then is the message completed.
+
+| Subscription | Handler | Saves to |
+|---|---|---|
+| `audit` | `AuditQuoteCreatedHandler` | `QuoteAuditEntries` |
+| `notifications` | `NotificationQuoteCreatedHandler` | `QuoteNotifications` (simulated: stored, never sent) |
+
+#### The message
+
+| Field | Value |
+|---|---|
+| `MessageId` | `quote-created:{quoteId}` |
+| `QuoteId` | ID of the new quote |
+| `Author` | Author when the quote was created, because the quote can be edited later |
+
+The same `MessageId` is set on the Service Bus message itself. It depends only on the quote ID, so publishing the same event again repeats the same ID.
+
+#### Main files
+
+| File | Responsibility |
+|---|---|
+| `ServiceBus/Configuration/ServiceBusOptions.cs` | Settings and startup validation |
+| `ServiceBus/Messaging/QuoteCreatedMessage.cs` | Message contract and ID format |
+| `ServiceBus/Messaging/QuoteEventPublisher.cs` | Sends messages to the topic |
+| `ServiceBus/Messaging/QuoteEventConsumer.cs` | Runs both processors and settles messages |
+| `ServiceBus/Messaging/IdempotentMessageProcessor.cs` | Duplicate detection |
+| `Extensions/InfrastuctureExtensions.cs` | Registers everything above |
+
+### 17.2 Duplicate Detection
+
+Service Bus can deliver a message more than once, for example when the API stops after saving but before completing the message. The handlers must therefore be **idempotent**: handling a message twice has the same effect as handling it once.
+
+The `ProcessedMessages` table records what has been handled. Its primary key is **`(Subscription, MessageId)`**. Both subscriptions receive the same `MessageId`, so a key on `MessageId` alone would make one of them skip its work.
+
+For each message, `IdempotentMessageProcessor`:
+
+1. Checks whether `(Subscription, MessageId)` already exists. If it does, the message is a duplicate and nothing is saved.
+2. Saves the `ProcessedMessages` row and the handler's own row in **one transaction**. If either fails, neither is saved.
+3. Relies on the primary key when two copies arrive at the same moment. The second save fails, and the processor checks again. If the row now exists, it was a duplicate. If not, a different key was violated, and the error is treated as a real failure.
+
+A duplicate is completed normally, so it leaves the subscription. The topic's own duplicate detection is disabled; the database is what prevents repeated effects.
+
+### 17.3 Retries and Dead-Lettering
+
+| What happens | Result |
+|---|---|
+| Handler succeeds | Message is completed |
+| Message is a duplicate | Completed, with no second effect |
+| Message is malformed | Dead-lettered immediately, with no retry |
+| Handler throws | Message is abandoned and delivered again |
+| Handler has failed 3 deliveries | Broker moves it to the dead-letter queue |
+| Completing fails after the save | Delivered again and recognised as a duplicate |
+
+**Retries.** The consumer lets a handler's exception escape. The Service Bus SDK then abandons the message, and the broker delivers it again without a delay. Each subscription has `MaxDeliveryCount` set to 3.
+
+**Malformed messages.** Reading the same invalid content again cannot succeed, so these are not retried. A message is malformed when:
+
+- its body is not valid JSON for `QuoteCreatedMessage`;
+- `MessageId`, `QuoteId` or `Author` is missing;
+- the `MessageId` in the body differs from the one on the Service Bus message.
+
+**Shutdown.** The consumer stops receiving, cancels running handlers and waits for them to end. An interrupted message is delivered again, which can take up to a minute because its lock may first have to expire.
+
+#### Example: two ways into the dead-letter queue
+
+Both were observed in earlier tests with the local Service Bus emulator, not yet in Azure:
+
+| | Malformed message | Handler that always fails |
+|---|---|---|
+| Example | `QuoteId` is not a GUID | Valid message, but the `audit` handler throws every time |
+| Deliveries | 1 | 3 |
+| Dead-letter reason | `InvalidMessage` | `MaxDeliveryCountExceeded` |
+| Description | `The body is not a valid QuoteCreatedMessage.` | `Message could not be consumed after 3 delivery attempts.` |
+| `DeliveryCount` when peeked | 0 | 3 |
+| `notifications` subscription | Dead-letters its own copy too | Handles its copy normally |
+
+A peeked message shows only its **failed** deliveries. The malformed message shows 0 because it was rejected during its first delivery.
+
+### 17.4 Azure Resources and Authentication
+
+The API signs in to Service Bus with **its own identity**. There is no connection string, key or other secret to store.
+
+`AddInfrastructure` registers one `ServiceBusClient` that uses `DefaultAzureCredential`. The publisher and the consumer share it. In the Container App, the credential uses the app's system-assigned managed identity.
+
+| Resource | Name |
+|---|---|
+| Resource group | `rg-thinkschool` |
+| Container App | `quotes-api` |
+| Namespace (Standard tier) | `thinkschool-quotes-bus.servicebus.windows.net` |
+| Topic | `quote-events` |
+| Subscriptions | `audit`, `notifications` (3 deliveries, 1-minute lock) |
+
+The Container App's identity has two roles, both limited to the topic:
+
+| Role | Needed by |
+|---|---|
+| Azure Service Bus Data Sender | Publisher |
+| Azure Service Bus Data Receiver | Consumer |
+
+These resources were created outside this repository; `infra/` does not define them.
+
+### 17.5 Configure and Run the API
+
+| Setting | Environment variable | Default |
+|---|---|---|
+| `ServiceBus:FullyQualifiedNamespace` | `ServiceBus__FullyQualifiedNamespace` | Empty: messaging is off |
+| `ServiceBus:TopicName` | `ServiceBus__TopicName` | `quote-events` |
+
+Use the host name only, without `sb://`, `https://`, a port or a path. An invalid value stops the API at startup.
+
+**1. Update the database first.** The `AddMessageProcessing` migration adds the three messaging tables. The Container App uses SQL Server, which is not migrated at startup, so apply `Piece2.Migrations.SqlServer/Scripts/azure-sql-schema.sql` (see `Credential.md`). SQLite is migrated automatically.
+
+**2. Deploy an image that contains this code.**
+
+**3. Turn messaging on in the Container App:**
+
+```powershell
+az containerapp update --resource-group rg-thinkschool --name quotes-api --set-env-vars "ServiceBus__FullyQualifiedNamespace=thinkschool-quotes-bus.servicebus.windows.net"
+```
+
+After a quote is created, the log should show one line per subscription:
+
+```text
+Completed message quote-created:<quote-id> from audit (duplicate: False)
+Completed message quote-created:<quote-id> from notifications (duplicate: False)
+```
+
+If Service Bus cannot be reached, the API still starts and creates quotes. The consumer logs errors and keeps trying to connect.
+
+#### Local development
+
+Leave the setting empty; the API then runs without Service Bus.
+
+> **Do not point a local copy at the shared namespace while the Container App is using it.** Your copy would compete for the same messages and save the results in your local database, so the deployed app would never handle them.
+
+To test against a separate namespace, run `az login` and set `$env:ServiceBus__FullyQualifiedNamespace`. Your own account needs the two roles above.
+
+### 17.6 Run the Messaging Tests
+
+These tests use fakes instead of a real broker, so they need no Azure sign-in:
+
+```powershell
+dotnet test Quotes.Tests.Unit
+dotnet test Tests.Integration
+```
+
+The handler tests also run against SQL Server in a Docker container:
+
+```powershell
+dotnet test Quotes.Tests.Integration
+```
+
+No automated test connects to Azure Service Bus.
+
+### 17.7 Limitations
+
+- **No transactional outbox.** The quote and its event are not saved together. If the API stops before publishing, or publishing fails after the SDK's own retries, the quote exists but its event is never sent.
+- **A long broker outage can slow quote creation.** The background worker publishes one message at a time from a queue of 100. If the queue fills up, `POST /api/quotes` waits for space.
+- **No dead-letter monitoring or replay.** Malformed messages and handler errors are logged, but nothing watches the dead-letter queues or resends messages.
+- **Retries have no delay.** A short database outage could use up all three deliveries and dead-letter a valid message.
+- **`ProcessedMessages` is never cleaned up,** so it keeps growing.

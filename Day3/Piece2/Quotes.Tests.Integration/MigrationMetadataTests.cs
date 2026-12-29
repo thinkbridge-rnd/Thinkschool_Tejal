@@ -16,7 +16,8 @@ public class MigrationMetadataTests
         "20261214033359_AddQuoteCreatedAt",
         "20261214092029_AddQuoteTagAndCategory",
         "20261223034018_ChangeCollectionOwnerIdToOwnerKey",
-        "20261225120450_AddUniqueUserEmail"
+        "20261225120450_AddUniqueUserEmail",
+        "20261229045623_AddMessageProcessing"
     ];
 
     [Fact]
@@ -58,7 +59,7 @@ public class MigrationMetadataTests
     }
 
     [Fact]
-    public void Sqlite_LatestMigration_IsChangeCollectionOwnerIdToOwnerKey_AndModelHasNoChangesMissingAMigration()
+    public void Sqlite_LatestMigration_IsAddMessageProcessing_AndModelHasNoChangesMissingAMigration()
     {
         // Arrange
         using var db = new QuotesDbContext(new DbContextOptionsBuilder<QuotesDbContext>()
@@ -69,7 +70,7 @@ public class MigrationMetadataTests
         var migrations = db.Database.GetMigrations().ToList();
 
         // Assert
-        migrations.Should().EndWith("20261223033953_ChangeCollectionOwnerIdToOwnerKey");
+        migrations.Should().EndWith("20261229045612_AddMessageProcessing");
         db.Database.HasPendingModelChanges().Should().BeFalse();
     }
 

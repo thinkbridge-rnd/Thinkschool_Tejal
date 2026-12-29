@@ -1,7 +1,12 @@
+using Azure.Core;
+using Azure.Identity;
+using Azure.Messaging.ServiceBus;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Piece2.Commands;
 using Piece2.Configuration;
 using Piece2.Data;
+using Piece2.Messaging;
 using Piece2.Queries;
 using Piece2.Repositories;
 using Piece2.Services;
@@ -64,7 +69,39 @@ public static class InfrastructureExtensions
         // One queue for the whole application: requests write to it, the worker reads from it.
         services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
         services.AddHostedService<BackgroundTaskWorker>();
+        // Message handlers: scoped because they use the scoped DbContext.
+        services.AddScoped<IdempotentMessageProcessor>();
+        services.AddScoped<AuditQuoteCreatedHandler>();
+        services.AddScoped<NotificationQuoteCreatedHandler>();
+        services.AddServiceBusIfConfigured(configuration);
         return services;
+    }
+
+    // Without a namespace no client, publisher or consumer is registered: local development,
+    // tests and CI run without Service Bus.
+    private static void AddServiceBusIfConfigured(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var section = configuration.GetSection(ServiceBusOptions.SectionName);
+
+        services.AddOptions<ServiceBusOptions>()
+            .Bind(section)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        if (section.Get<ServiceBusOptions>() is not { IsEnabled: true })
+            return;
+
+        // Managed identity in Azure; developer sign-in (az login, Visual Studio) locally.
+        services.AddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
+        // One client for the whole application: its senders and receivers share one connection,
+        // which opens on first use.
+        services.AddSingleton(provider => new ServiceBusClient(
+            provider.GetRequiredService<IOptions<ServiceBusOptions>>().Value.FullyQualifiedNamespace,
+            provider.GetRequiredService<TokenCredential>()));
+        services.AddSingleton<IQuoteEventPublisher, QuoteEventPublisher>();
+        services.AddHostedService<QuoteEventConsumer>();
     }
 
     public static async Task ApplyMigrationsAsync(

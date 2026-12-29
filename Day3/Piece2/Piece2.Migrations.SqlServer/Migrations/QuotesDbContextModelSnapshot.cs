@@ -16,7 +16,7 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225120450_AddUniqueUserEmail";
+    public override string LastMigrationId => "20261229045623_AddMessageProcessing";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -50,6 +50,24 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("Collections");
+            });
+
+        modelBuilder.Entity("Piece2.Models.ProcessedMessage", b =>
+            {
+                b.Property<string>("Subscription")
+                    .HasMaxLength(50)
+                    .HasColumnType("nvarchar(50)");
+
+                b.Property<string>("MessageId")
+                    .HasMaxLength(128)
+                    .HasColumnType("nvarchar(128)");
+
+                b.Property<DateTime>("ProcessedAt")
+                    .HasColumnType("datetime2");
+
+                b.HasKey("Subscription", "MessageId");
+
+                b.ToTable("ProcessedMessages");
             });
 
         modelBuilder.Entity("Piece2.Models.Quote", b =>
@@ -89,6 +107,50 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("Quotes");
+            });
+
+        modelBuilder.Entity("Piece2.Models.QuoteAuditEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Author")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid>("QuoteId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.ToTable("QuoteAuditEntries");
+            });
+
+        modelBuilder.Entity("Piece2.Models.QuoteNotification", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid>("QuoteId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.HasKey("Id");
+
+                b.ToTable("QuoteNotifications");
             });
 
         modelBuilder.Entity("Piece2.Models.RefreshToken", b =>
