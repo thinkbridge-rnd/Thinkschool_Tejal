@@ -1,5 +1,10 @@
-<section class="layout vt-quote-content">
+<section class="vt-quote-content"> 
   <div class="list">
+    <header class="page-header">
+      <h2>Quotes</h2>
+      <p class="muted">Search, view and manage the quote collection.</p>
+    </header>
+
     <div class="toolbar">
       <input
         type="search"
@@ -19,17 +24,14 @@
     </div>
 
     @if (notice(); as n) {
-      <p [class]="n.kind === 'success' ? 'success' : 'error'" [attr.role]="n.silent ? null : 'status'" data-testid="notice">
+      <p [class]="n.kind === 'success' ? 'success' : 'error'" role="status" data-testid="notice">
         {{ n.text }}
-        @if (n.quoteId) {
-          <a [routerLink]="['/quotes', n.quoteId]">View it</a>
-        }
       </p>
     }
 
     @switch (status()) {
       @case ('loading') {
-        <p class="muted" data-testid="loading" aria-busy="true">Loading quotes…</p>
+        <p class="loading" data-testid="loading" aria-busy="true">Loading quotes…</p>
       }
       @case ('error') {
         <div class="error" role="alert" data-testid="load-error">
@@ -45,23 +47,23 @@
         </div>
       }
       @default {
-        <p class="muted" data-testid="range">{{ rangeInfo() }}</p>
+        <p class="muted range" data-testid="range">{{ rangeInfo() }}</p>
         <ul class="quotes">
           @for (quote of visibleQuotes(); track quote.id) {
             <li class="quote" data-testid="quote">
               <blockquote>“{{ quote.text }}”</blockquote>
               <p class="author">— {{ quote.author }}</p>
               <p class="meta">
-                <code title="Quote id">{{ quote.id }}</code>
                 @if (quote.createdAt) {
-                  · {{ quote.createdAt | date: 'medium' }}
+                  {{ quote.createdAt | date: 'medium' }} ·
                 }
                 @if (quote.category) {
-                  · {{ quote.category }}
+                  {{ quote.category }} ·
                 }
+                <code title="Quote id">{{ quote.id }}</code>
               </p>
               <div class="actions">
-                <a [routerLink]="['/quotes', quote.id]">View</a>
+                <a class="button" [routerLink]="['/quotes', quote.id]">View</a>
                 @if (confirmingDeleteId() === quote.id) {
                   <span>Delete this quote?</span>
                   <button type="button" class="danger" (click)="confirmDelete(quote)" [disabled]="deletingId() !== null">
@@ -74,9 +76,9 @@
               </div>
             </li>
           } @empty {
-            <li class="muted" data-testid="empty">
+            <li class="empty" data-testid="empty">
               @if (quotes().length === 0) {
-                No quotes yet. Add the first one!
+                No quotes available yet.
               } @else {
                 No quotes on this page match “{{ searchTerm() }}”.
               }
@@ -94,8 +96,4 @@
       <button type="button" (click)="goToPage(totalPages())" [disabled]="!hasNext() || status() === 'loading'">Last »</button>
     </nav>
   </div>
-
-  <aside>
-    <app-quote-form (created)="onCreated($event)" />
-  </aside>
 </section>

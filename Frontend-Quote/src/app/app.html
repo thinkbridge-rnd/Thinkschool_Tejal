@@ -1,16 +1,43 @@
-<header class="app-header">
-  <h1><a routerLink="/quotes">Quotes</a></h1>
-  <nav class="app-nav">
-    <a routerLink="/quotes" routerLinkActive="active" ariaCurrentWhenActive="page">Manage</a>
-    <a routerLink="/browse" routerLinkActive="active" ariaCurrentWhenActive="page">Browse</a>
-    <a routerLink="/create/reactive" routerLinkActive="active" ariaCurrentWhenActive="page">Original Form (Reactive Forms)</a>
-    <a routerLink="/create/signal" routerLinkActive="active" ariaCurrentWhenActive="page">Signal Form (Preview API)</a>
-  </nav>
-  @if (!onLoginPage()) {
-    <app-login-panel />
-  }
-</header>
+@if (!onLoginPage()) {
+  <header class="app-header">
+    <div class="app-header-inner">
+      <h1 class="brand"><a routerLink="/quotes">Quotes Manager</a></h1>
+      <button
+        type="button"
+        class="menu-toggle"
+        aria-controls="app-menu"
+        [attr.aria-expanded]="menuOpen()"
+        (click)="menuOpen.set(!menuOpen())"
+      >
+        {{ menuOpen() ? 'Close' : 'Menu' }}
+      </button>
+      <!-- Any choice made inside the menu closes it (only visible as a dropdown on small screens). -->
+      <div id="app-menu" class="app-menu" [class.open]="menuOpen()" (click)="menuOpen.set(false)">
+        <nav class="app-nav" aria-label="Main">
+          <a routerLink="/quotes" routerLinkActive="active" ariaCurrentWhenActive="page">Quotes</a>
+          <a routerLink="/browse" routerLinkActive="active" ariaCurrentWhenActive="page">Browse</a>
+          @if (auth.canWrite()) {
+            <a
+              routerLink="/create/reactive"
+              [class.active]="onCreatePage()"
+              [attr.aria-current]="onCreatePage() ? 'page' : null"
+              >Create Quote</a
+            >
+          }
+        </nav>
+        @if (auth.isAuthenticated()) {
+          <app-login-panel />
+        } @else {
+          <a class="button primary" routerLink="/login" [queryParams]="{ returnUrl: url() }">Log in</a>
+        }
+      </div>
+    </div>
+  </header>
+}
 
-<main>
+<main [class.container]="!onLoginPage()">
+  @if (!onLoginPage() && auth.sessionMessage(); as message) {
+    <p class="error session-notice" role="alert">{{ message }}</p>
+  }
   <router-outlet />
 </main>

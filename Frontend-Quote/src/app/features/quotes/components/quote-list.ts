@@ -7,16 +7,13 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { ApiError, fieldErrorMessages, toApiError } from '../../../core/http/api-error';
 import { QUOTE_RULES, Quote } from '../models/quote';
 import { QuoteApiService } from '../services/quote-api.service';
-import { QuoteForm } from './quote-form';
+
 
 type LoadStatus = 'loading' | 'loaded' | 'error';
 
 interface Notice {
   readonly kind: 'success' | 'error';
   readonly text: string;
-  readonly quoteId?: string;
-  /** True when another live region already announced it (QuoteForm announces its own success). */
-  readonly silent?: boolean;
 }
 
 export const PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const;
@@ -25,7 +22,7 @@ const DEFAULT_PAGE_SIZE = 10;
 
 @Component({
   selector: 'app-quote-list',
-  imports: [DatePipe, RouterLink, QuoteForm],
+  imports: [DatePipe, RouterLink],
   templateUrl: './quote-list.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -190,13 +187,6 @@ export class QuoteList {
           }
         },
       });
-  }
-
-  protected onCreated(quote: Quote): void {
-    // The API orders by GUID, so the new quote can land on any page: link to it directly.
-    // Visible confirmation with a link; QuoteForm's status region already announced it.
-    this.notice.set({ kind: 'success', text: `Added a quote by ${quote.author}.`, quoteId: quote.id, silent: true });
-    this.load();
   }
 }
 

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -13,27 +13,55 @@ import { AuthService } from './auth.service';
   template: `
     @if (auth.isAuthenticated()) {
       <div class="session">
-        <span>
-          Signed in as <strong>{{ auth.email() }}</strong>
-          @if (auth.permissions().length > 0) {
-            <span class="muted">({{ auth.permissions().join(', ') }})</span>
-          } @else {
-            <span class="muted">(read-only)</span>
-          }
-        </span>
+        <div class="session-user">
+          <span><span class="visually-hidden">Signed in as </span><strong>{{ auth.email() }}</strong></span>
+          <span class="muted">{{ auth.permissions().length > 0 ? auth.permissions().join(', ') : 'read-only' }}</span>
+        </div>
         <button type="button" (click)="logout()" [disabled]="busy()">Log out</button>
       </div>
     } @else {
-      <form class="login" [formGroup]="form" (ngSubmit)="login()" novalidate>
-        <input type="email" formControlName="email" placeholder="Email" autocomplete="username" aria-label="Email" />
-        <input type="password" formControlName="password" placeholder="Password" autocomplete="current-password" aria-label="Password" />
-        <button type="submit" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Log in' }}</button>
-      </form>
       @if (error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       } @else if (auth.sessionMessage(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
+      <form class="login" [formGroup]="form" (ngSubmit)="login()" novalidate>
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input
+            #emailInput
+            id="login-email"
+            type="email"
+            formControlName="email"
+            autocomplete="username"
+            aria-required="true"
+            [attr.aria-invalid]="showError('email') ? 'true' : null"
+            [attr.aria-describedby]="showError('email') ? 'login-email-error' : null"
+          />
+          @if (showError('email')) {
+            <p id="login-email-error" class="field-error">
+              {{ form.controls.email.hasError('required') ? 'Email is required.' : 'Enter a valid email address.' }}
+            </p>
+          }
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input
+            #passwordInput
+            id="login-password"
+            type="password"
+            formControlName="password"
+            autocomplete="current-password"
+            aria-required="true"
+            [attr.aria-invalid]="showError('password') ? 'true' : null"
+            [attr.aria-describedby]="showError('password') ? 'login-password-error' : null"
+          />
+          @if (showError('password')) {
+            <p id="login-password-error" class="field-error">Password is required.</p>
+          }
+        </div>
+        <button type="submit" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Log in' }}</button>
+      </form>
     }
   `,
 })
@@ -47,15 +75,27 @@ export class LoginPanel {
     password: ['', Validators.required],
   });
 
+  private readonly emailInput = viewChild<ElementRef<HTMLInputElement>>('emailInput');
+  private readonly passwordInput = viewChild<ElementRef<HTMLInputElement>>('passwordInput');
+
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  /** A field's error message is shown (and the field marked invalid) once it was touched. */
+  protected showError(field: 'email' | 'password'): boolean {
+    const control = this.form.controls[field];
+    return control.touched && control.invalid;
+  }
 
   protected login(): void {
     if (this.busy()) {
       return;
     }
     if (this.form.invalid) {
-      this.error.set('Enter a valid email and a password.');
+      this.form.markAllAsTouched();
+      this.error.set(null);
+      const firstInvalid = this.form.controls.email.invalid ? this.emailInput() : this.passwordInput();
+      firstInvalid?.nativeElement.focus();
       return;
     }
 

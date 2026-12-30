@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService } from './auth.service';
 import { LoginPanel } from './login-panel';
@@ -21,13 +21,19 @@ export function safeReturnUrl(value: string | null): string {
 /** Route: /login?returnUrl=... Where authGuard sends users who are not logged in. */
 @Component({
   selector: 'app-login-page',
-  imports: [LoginPanel],
+  imports: [LoginPanel, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="login-page">
-      <h2>Log in</h2>
-      <p class="muted">Log in to view quote details. You will be taken back to the page you asked for.</p>
-      <app-login-panel />
+      <p class="brand">Quotes Manager</p>
+      <div class="login-card">
+        <div class="login-intro">
+          <h1>Welcome back</h1>
+          <p class="muted">Log in to view quote details and manage your quotes.</p>
+        </div>
+        <app-login-panel />
+      </div>
+      <a routerLink="/quotes">Continue without logging in</a>
     </section>
   `,
 })

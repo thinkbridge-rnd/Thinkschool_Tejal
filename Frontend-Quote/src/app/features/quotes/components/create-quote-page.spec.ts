@@ -4,6 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { App } from '../../../app';
 import { routes } from '../../../app.routes';
+import { AuthService } from '../../../core/auth/auth.service';
+import { logIn } from '../../../../testing/auth';
 import { makeQuote } from '../../../../testing/quotes';
 
 /** The two comparison pages, rendered through the real App shell, navbar and route config. */
@@ -31,22 +33,35 @@ describe('Create quote comparison pages (navbar + routes)', () => {
     await fixture.whenStable();
   }
 
-  const navLink = (label: string) =>
-    Array.from(el.querySelectorAll<HTMLAnchorElement>('.app-nav a')).find((a) => a.textContent?.trim() === label)!;
+  const linkIn = (container: string, label: string) =>
+    Array.from(el.querySelectorAll<HTMLAnchorElement>(`${container} a`)).find((a) => a.textContent?.trim() === label)!;
+  const navLink = (label: string) => linkIn('.app-nav', label);
+  const formLink = (label: string) => linkIn('.form-switch', label);
 
-  it('keeps the existing navbar links and adds the two form links', async () => {
-    await go('/browse');
-    httpMock.match(() => true).forEach((r) => r.flush({ page: 1, size: 10, totalCount: 0, totalPages: 0, items: [] }));
-    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('.app-nav a')).map((a) => [
-      a.textContent?.trim(),
-      a.getAttribute('href'),
-    ]);
-    expect(links).toEqual([
-      ['Manage', '/quotes'],
+  it('adds one Create Quote link for users who can write, active on both form pages', async () => {
+    await go('/create/reactive');
+    const links = () =>
+      Array.from(el.querySelectorAll<HTMLAnchorElement>('.app-nav a')).map((a) => [
+        a.textContent?.trim(),
+        a.getAttribute('href'),
+      ]);
+    expect(links()).toEqual([
+      ['Quotes', '/quotes'],
       ['Browse', '/browse'],
-      ['Original Form (Reactive Forms)', '/create/reactive'],
-      ['Signal Form (Preview API)', '/create/signal'],
     ]);
+
+    await logIn(TestBed.inject(AuthService), httpMock);
+    await fixture.whenStable();
+    expect(links()).toEqual([
+      ['Quotes', '/quotes'],
+      ['Browse', '/browse'],
+      ['Create Quote', '/create/reactive'],
+    ]);
+    for (const url of ['/create/reactive', '/create/signal']) {
+      await go(url);
+      expect(navLink('Create Quote').classList).toContain('active');
+      expect(navLink('Create Quote').getAttribute('aria-current')).toBe('page');
+    }
   });
 
   it('Original Form renders the existing Reactive Forms QuoteForm and highlights only its link', async () => {
@@ -55,11 +70,11 @@ describe('Create quote comparison pages (navbar + routes)', () => {
     expect(el.querySelector('app-quote-form')).not.toBeNull();
     expect(el.querySelector('app-quote-signal-form')).toBeNull();
     expect(el.querySelector('[data-testid="variant"]')?.textContent).toContain('Reactive Forms');
-    expect(navLink('Original Form (Reactive Forms)').classList).toContain('active');
-    expect(navLink('Original Form (Reactive Forms)').getAttribute('aria-current')).toBe('page');
-    expect(navLink('Signal Form (Preview API)').classList).not.toContain('active');
-    expect(navLink('Signal Form (Preview API)').hasAttribute('aria-current')).toBe(false);
-    expect(navLink('Manage').classList).not.toContain('active');
+    expect(formLink('Reactive form').classList).toContain('active');
+    expect(formLink('Reactive form').getAttribute('aria-current')).toBe('page');
+    expect(formLink('Signal form').classList).not.toContain('active');
+    expect(formLink('Signal form').hasAttribute('aria-current')).toBe(false);
+    expect(navLink('Quotes').classList).not.toContain('active');
   });
 
   it('Signal Form renders the Signal Forms implementation and highlights only its link', async () => {
@@ -67,18 +82,18 @@ describe('Create quote comparison pages (navbar + routes)', () => {
 
     expect(el.querySelector('app-quote-signal-form')).not.toBeNull();
     expect(el.querySelector('app-quote-form')).toBeNull();
-    expect(navLink('Signal Form (Preview API)').classList).toContain('active');
-    expect(navLink('Original Form (Reactive Forms)').classList).not.toContain('active');
+    expect(formLink('Signal form').classList).toContain('active');
+    expect(formLink('Reactive form').classList).not.toContain('active');
   });
 
-  it('switches between the two pages by clicking the navbar links', async () => {
+  it('switches between the two pages by clicking the form links', async () => {
     await go('/create/reactive');
-    navLink('Signal Form (Preview API)').click();
+    formLink('Signal form').click();
     await fixture.whenStable();
     expect(router.url).toBe('/create/signal');
     expect(el.querySelector('app-quote-signal-form')).not.toBeNull();
 
-    navLink('Original Form (Reactive Forms)').click();
+    formLink('Reactive form').click();
     await fixture.whenStable();
     expect(router.url).toBe('/create/reactive');
     expect(el.querySelector('app-quote-form')).not.toBeNull();
@@ -94,7 +109,6 @@ describe('Create quote comparison pages (navbar + routes)', () => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
     }
-    // '.create-page form': the header's login panel is also a <form>, and comes first in the DOM.
     el.querySelector('.create-page form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
@@ -115,7 +129,7 @@ describe('Create quote comparison pages (navbar + routes)', () => {
     ]);
 
     // Switching to the other form starts fresh: the notice belongs to the page that created the quote.
-    navLink(url === '/create/signal' ? 'Original Form (Reactive Forms)' : 'Signal Form (Preview API)').click();
+    formLink(url === '/create/signal' ? 'Reactive form' : 'Signal form').click();
     await fixture.whenStable();
     expect(el.querySelector('[data-testid="notice"]')).toBeNull();
   });
