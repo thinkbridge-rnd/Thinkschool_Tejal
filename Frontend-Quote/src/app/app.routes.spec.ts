@@ -55,7 +55,7 @@ describe('app routes (navigation through the real route table)', () => {
     await harness.navigateByUrl(`/quotes/${quote.id}`);
 
     expect(router.url).toBe(`/login?returnUrl=%2Fquotes%2F${quote.id}`);
-    expect(harness.routeNativeElement?.querySelector('h2')?.textContent).toBe('Log in');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Welcome back');
     httpMock.expectNone(`/api/quotes/${quote.id}`);
   });
 

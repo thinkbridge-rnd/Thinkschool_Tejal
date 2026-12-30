@@ -40,4 +40,22 @@ describe('LoginPanel', () => {
       httpMock.verify();
     },
   );
+
+  it('explains each invalid field, focuses the first one and sends nothing', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(LoginPanel);
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(element);
+
+    element.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(element.querySelector('#login-email-error')?.textContent).toContain('Email is required.');
+    expect(element.querySelector('#login-password-error')?.textContent).toContain('Password is required.');
+    expect(document.activeElement?.id).toBe('login-email');
+    TestBed.inject(HttpTestingController).verify();
+  });
 });

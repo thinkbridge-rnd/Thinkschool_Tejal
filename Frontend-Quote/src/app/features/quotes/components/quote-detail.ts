@@ -22,11 +22,14 @@ type DetailState =
   // vt-quote-content: shared view-transition-name with the list (see styles.css).
   host: { class: 'quote-page vt-quote-content' },
   template: `
-    <p><a routerLink="/quotes">← Back to all quotes</a></p>
+    <a class="back-link" routerLink="/quotes">← Back to all quotes</a>
+    <header class="page-header">
+      <h2>Quote details</h2>
+    </header>
 
     @switch (state().status) {
       @case ('loading') {
-        <p class="muted" data-testid="loading">Loading quote…</p>
+        <p class="loading" data-testid="loading">Loading quote…</p>
       }
       @case ('not-found') {
         <div class="error" role="alert" data-testid="not-found">

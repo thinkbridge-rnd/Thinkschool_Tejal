@@ -28,12 +28,15 @@ function settle<T>(request: Observable<T>): Observable<Outcome<T>> {
   imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <header class="page-header">
+      <h2>Browse quotes</h2>
+      <p class="muted">Select a quote to read it alongside the list.</p>
+    </header>
+
     <section class="browser">
       <div class="browser-list">
-        <h2>Quotes</h2>
-
         @if (listLoading()) {
-          <p class="muted" data-testid="list-loading" aria-busy="true">Loading quotes…</p>
+          <p class="loading" data-testid="list-loading" aria-busy="true">Loading quotes…</p>
         } @else if (listError(); as error) {
           <div class="error" role="alert" data-testid="list-error">
             <p>Could not load quotes. {{ error.message }}</p>
@@ -63,7 +66,7 @@ function settle<T>(request: Observable<T>): Observable<Outcome<T>> {
                 </button>
               </li>
             } @empty {
-              <li class="muted" data-testid="list-empty">No quotes to show yet.</li>
+              <li class="empty" data-testid="list-empty">No quotes to show yet.</li>
             }
           </ul>
         }
@@ -77,7 +80,7 @@ function settle<T>(request: Observable<T>): Observable<Outcome<T>> {
 
       <div class="browser-detail" aria-live="polite">
         @if (detailLoading()) {
-          <p class="muted" data-testid="detail-loading" aria-busy="true">Loading quote…</p>
+          <p class="loading" data-testid="detail-loading" aria-busy="true">Loading quote…</p>
         } @else if (detailError(); as error) {
           @if (error.status === 404) {
             <div class="error" role="alert" data-testid="detail-not-found">
@@ -105,7 +108,7 @@ function settle<T>(request: Observable<T>): Observable<Outcome<T>> {
             </dl>
           </article>
         } @else {
-          <p class="muted" data-testid="detail-placeholder">Select a quote to see its details.</p>
+          <p class="empty" data-testid="detail-placeholder">Select a quote to see its details.</p>
         }
       </div>
     </section>
