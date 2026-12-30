@@ -7,6 +7,7 @@ using Piece2.Commands;
 using Piece2.Configuration;
 using Piece2.Data;
 using Piece2.Messaging;
+using Piece2.Outbox;
 using Piece2.Queries;
 using Piece2.Repositories;
 using Piece2.Services;
@@ -77,8 +78,8 @@ public static class InfrastructureExtensions
         return services;
     }
 
-    // Without a namespace no client, publisher or consumer is registered: local development,
-    // tests and CI run without Service Bus.
+    // Without a namespace no client, publisher, consumer or outbox relay is registered: local
+    // development, tests and CI run without Service Bus, and outbox messages stay pending.
     private static void AddServiceBusIfConfigured(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -102,6 +103,12 @@ public static class InfrastructureExtensions
             provider.GetRequiredService<TokenCredential>()));
         services.AddSingleton<IQuoteEventPublisher, QuoteEventPublisher>();
         services.AddHostedService<QuoteEventConsumer>();
+
+        services.AddOptions<OutboxRelayOptions>()
+            .Bind(configuration.GetSection(OutboxRelayOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddHostedService<OutboxRelay>();
     }
 
     public static async Task ApplyMigrationsAsync(

@@ -1,4 +1,5 @@
 using Piece2.Models;
+using Piece2.Outbox;
 using Piece2.Repositories;
 
 namespace Quotes.Tests.Integration.Infrastructure;
@@ -13,7 +14,7 @@ public sealed class FailingQuoteRepository : IQuoteRepositories
     public Task<(List<Quote> items, int totalCount)> GetPagedAsync(int page, int size, CancellationToken ct) =>
         throw new InvalidOperationException(SecretMessage);
 
-    public Task<Quote> AddAsync(Quote quote, CancellationToken ct) =>
+    public Task<Quote> AddAsync(Quote quote, OutboxMessage outboxMessage, CancellationToken ct) =>
         throw new InvalidOperationException(SecretMessage);
 
     public Task<Quote?> GetByIdAsync(Guid id, CancellationToken ct) =>

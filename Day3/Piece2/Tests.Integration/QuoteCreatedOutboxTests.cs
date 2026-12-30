@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -12,17 +13,18 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Piece2.Data;
 using Piece2.Messaging;
+using Piece2.Outbox;
 using Piece2.Services;
 
 namespace Tests.Integration;
 
-// The QuoteCreated event that POST /api/quotes hands to the background queue for publishing.
-// The publisher is a fake, so no broker is needed.
-public sealed class QuoteCreatedPublishTaskTests : IDisposable
+// The QuoteCreated event that POST /api/quotes saves in the outbox. Only the outbox relay publishes
+// it. The publisher is a fake, so no broker is needed.
+public sealed class QuoteCreatedOutboxTests : IDisposable
 {
     private const string WriteScope = "quotes.write";
 
@@ -30,12 +32,11 @@ public sealed class QuoteCreatedPublishTaskTests : IDisposable
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
     private readonly string _dbPath =
-        Path.Combine(Path.GetTempPath(), $"piece2-publish-{Guid.NewGuid():N}.db");
+        Path.Combine(Path.GetTempPath(), $"piece2-outbox-{Guid.NewGuid():N}.db");
 
     private readonly byte[] _signingKey = RandomNumberGenerator.GetBytes(32);
     private readonly RecordingQueue _queue = new();
     private readonly FakePublisher _publisher = new();
-    private readonly ErrorRecorder _errors = new();
     private WebApplicationFactory<Program>? _factory;
 
     public void Dispose()
@@ -46,12 +47,10 @@ public sealed class QuoteCreatedPublishTaskTests : IDisposable
     }
 
     [Fact]
-    public async Task Post_ValidQuote_EnqueuesPublishingAfterSaving()
+    public async Task Post_ValidQuote_SavesAPendingOutboxMessage_AndEnqueuesOnlyTheAuditTask()
     {
-        // Arrange
-        using var client = CreateClient(_queue, _publisher);
-        var savedWhenEnqueued = new List<int>();
-        _queue.OnEnqueue = async () => savedWhenEnqueued.Add(await QuoteCount());
+        // Arrange: a publisher is registered, as it is when Service Bus is configured.
+        using var client = CreateClient(_queue);
 
         // Act
         var response = await Post(client, WriteScope, "  Ada Lovelace  ");
@@ -59,94 +58,77 @@ public sealed class QuoteCreatedPublishTaskTests : IDisposable
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         var quote = (await response.Content.ReadFromJsonAsync<QuoteDto>())!;
-        savedWhenEnqueued.Should().Equal([1, 1], "the audit and publish tasks follow the save");
-        _queue.Items.Should().OnlyContain(
-            item => item.EnqueueToken == CancellationToken.None,
-            "a client disconnect must not lose the event");
-        _publisher.Published.Should().BeEmpty("the endpoint itself must not publish");
+        var outboxMessage = (await OutboxMessages()).Should().ContainSingle().Subject;
+        outboxMessage.Type.Should().Be("QuoteCreated");
+        outboxMessage.SentAt.Should().BeNull();
+        JsonSerializer.Deserialize<QuoteCreatedMessage>(outboxMessage.Payload)
+            .Should().Be(ExpectedEvent(quote));
 
-        // Run the tasks after the request, as the worker does.
+        // Run the queued work as the worker does: it is the audit entry and publishes nothing.
+        var workItem = _queue.Items.Should().ContainSingle().Subject;
         await using var scope = _factory!.Services.CreateAsyncScope();
-        foreach (var (workItem, _) in _queue.Items)
-            await workItem(scope.ServiceProvider, CancellationToken.None);
-
-        _publisher.Published.Should().Equal(
-            new QuoteCreatedMessage($"quote-created:{quote.Id}", quote.Id, "Ada Lovelace"));
+        await workItem(scope.ServiceProvider, CancellationToken.None);
+        _publisher.Published.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Post_ServiceBusDisabled_EnqueuesOnlyTheAuditTask()
+    public async Task Post_WithTheRelayRunning_PublishesTheEventExactlyOnce()
     {
-        // Arrange: no namespace is configured, so the app registers no publisher.
-        using var client = CreateClient(_queue, publisher: null);
+        // Arrange: the real queue and worker, and the relay that Service Bus configuration adds.
+        using var client = CreateClient(queue: null, runRelay: true);
 
         // Act
         var response = await Post(client, WriteScope, "Ada Lovelace");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.Created);
-        _factory!.Services.GetService<IQuoteEventPublisher>().Should().BeNull();
-        _queue.Items.Should().ContainSingle();
+        var quote = (await response.Content.ReadFromJsonAsync<QuoteDto>())!;
+        using var timeout = new CancellationTokenSource(Timeout);
+        while ((await OutboxMessages()).Single().SentAt is null)
+            await Task.Delay(50, timeout.Token);
+
+        _publisher.Published.Should().Equal(ExpectedEvent(quote));
     }
 
     [Theory]
     [InlineData(null, "Ada Lovelace", HttpStatusCode.Unauthorized)]
     [InlineData("quotes.read", "Ada Lovelace", HttpStatusCode.Forbidden)]
     [InlineData(WriteScope, "   ", HttpStatusCode.BadRequest)]
-    public async Task Post_RejectedRequest_EnqueuesNothing(
+    public async Task Post_RejectedRequest_SavesNoOutboxMessage(
         string? scope, string author, HttpStatusCode expected)
     {
         // Arrange
-        using var client = CreateClient(_queue, _publisher);
+        using var client = CreateClient(_queue);
 
         // Act
         var response = await Post(client, scope, author);
 
         // Assert
         response.StatusCode.Should().Be(expected);
+        (await OutboxMessages()).Should().BeEmpty();
         _queue.Items.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Post_SaveFails_EnqueuesNothing()
+    public async Task Post_OutboxInsertFails_Returns500_SavesNoQuote_AndEnqueuesNothing()
     {
         // Arrange: without its table, the insert fails in the database.
-        using var client = CreateClient(_queue, _publisher);
-        await WithDb(db => db.Database.ExecuteSqlRawAsync("DROP TABLE Quotes"));
+        using var client = CreateClient(_queue);
+        await WithDb(db => db.Database.ExecuteSqlRawAsync("DROP TABLE OutboxMessages"));
 
         // Act
         var response = await Post(client, WriteScope, "Ada Lovelace");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        await WithDb(async db => (await db.Quotes.CountAsync()).Should().Be(0));
         _queue.Items.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task Post_PublisherIsSlowThenFails_StillReturns201_AndTheWorkerLogsTheFailure()
-    {
-        // Arrange: the real queue and worker, and a publisher that waits until told to finish.
-        var publishResult = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _publisher.Result = publishResult.Task;
-        using var client = CreateClient(queue: null, _publisher);
-
-        // Act: this returns although publishing cannot finish yet.
-        var response = await Post(client, WriteScope, "Ada Lovelace").WaitAsync(Timeout);
-        var failure = new InvalidOperationException("Test publish failure");
-        publishResult.SetException(failure);
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.Created);
-        var (category, exception) = await _errors.First.WaitAsync(Timeout);
-        category.Should().Be(typeof(BackgroundTaskWorker).FullName);
-        exception.Should().BeSameAs(failure);
-        (await QuoteCount()).Should().Be(1, "the quote stays saved");
     }
 
     // ---------- helpers ----------
 
-    // queue: null keeps the real queue and worker. publisher: null leaves Service Bus disabled.
-    private HttpClient CreateClient(IBackgroundTaskQueue? queue, IQuoteEventPublisher? publisher)
+    // queue: null keeps the real queue and worker.
+    private HttpClient CreateClient(IBackgroundTaskQueue? queue, bool runRelay = false)
     {
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
@@ -156,16 +138,17 @@ public sealed class QuoteCreatedPublishTaskTests : IDisposable
             b.UseSetting("ServiceBus:FullyQualifiedNamespace", "");
             b.ConfigureTestServices(services =>
             {
-                if (publisher is not null)
-                    services.AddSingleton(publisher);
+                services.AddSingleton<IQuoteEventPublisher>(_publisher);
 
                 if (queue is not null)
                     services.Replace(ServiceDescriptor.Singleton(queue));
-                else
-                    // The app's Serilog factory logs through the static Log.Logger, which other
-                    // test hosts running in parallel replace. This host needs its own factory.
-                    services.Replace(ServiceDescriptor.Singleton<ILoggerFactory>(
-                        _ => LoggerFactory.Create(logging => logging.AddProvider(_errors))));
+
+                if (runRelay)
+                {
+                    services.AddSingleton(
+                        Options.Create(new OutboxRelayOptions { PollingIntervalSeconds = 1 }));
+                    services.AddHostedService<OutboxRelay>();
+                }
             });
         });
 
@@ -194,11 +177,14 @@ public sealed class QuoteCreatedPublishTaskTests : IDisposable
             signingCredentials: new SigningCredentials(
                 new SymmetricSecurityKey(_signingKey), SecurityAlgorithms.HmacSha256)));
 
-    private async Task<int> QuoteCount()
+    private static QuoteCreatedMessage ExpectedEvent(QuoteDto quote) =>
+        new($"quote-created:{quote.Id}", quote.Id, "Ada Lovelace");
+
+    private async Task<List<OutboxMessage>> OutboxMessages()
     {
-        var count = 0;
-        await WithDb(async db => count = await db.Quotes.CountAsync());
-        return count;
+        List<OutboxMessage> messages = [];
+        await WithDb(async db => messages = await db.OutboxMessages.ToListAsync());
+        return messages;
     }
 
     private async Task WithDb(Func<QuotesDbContext, Task> action)
@@ -213,28 +199,23 @@ public sealed class QuoteCreatedPublishTaskTests : IDisposable
     {
         public ConcurrentQueue<QuoteCreatedMessage> Published { get; } = new();
 
-        public Task Result { get; set; } = Task.CompletedTask;
-
         public Task PublishAsync(QuoteCreatedMessage message, CancellationToken ct)
         {
             Published.Enqueue(message);
-            return Result;
+            return Task.CompletedTask;
         }
     }
 
     // Keeps the work items instead of handing them to the worker, so tests can inspect them.
     private sealed class RecordingQueue : IBackgroundTaskQueue
     {
-        public ConcurrentQueue<(Func<IServiceProvider, CancellationToken, Task> WorkItem,
-            CancellationToken EnqueueToken)> Items { get; } = new();
+        public ConcurrentQueue<Func<IServiceProvider, CancellationToken, Task>> Items { get; } = new();
 
-        public Func<Task> OnEnqueue { get; set; } = () => Task.CompletedTask;
-
-        public async ValueTask EnqueueAsync(
+        public ValueTask EnqueueAsync(
             Func<IServiceProvider, CancellationToken, Task> workItem, CancellationToken ct)
         {
-            await OnEnqueue();
-            Items.Enqueue((workItem, ct));
+            Items.Enqueue(workItem);
+            return ValueTask.CompletedTask;
         }
 
         public async ValueTask<Func<IServiceProvider, CancellationToken, Task>> DequeueAsync(
@@ -242,38 +223,6 @@ public sealed class QuoteCreatedPublishTaskTests : IDisposable
         {
             await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, ct);
             throw new InvalidOperationException("Unreachable: the delay only ends by cancellation.");
-        }
-    }
-
-    // Reports the first error logged, with the category that logged it.
-    private sealed class ErrorRecorder : ILoggerProvider
-    {
-        private readonly TaskCompletionSource<(string Category, Exception? Exception)> _first =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<(string Category, Exception? Exception)> First => _first.Task;
-
-        public ILogger CreateLogger(string categoryName) => new Logger(categoryName, _first);
-
-        public void Dispose()
-        {
-        }
-
-        private sealed class Logger(
-            string category,
-            TaskCompletionSource<(string Category, Exception? Exception)> first) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(
-                LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                if (logLevel >= LogLevel.Error)
-                    first.TrySetResult((category, exception));
-            }
         }
     }
 }

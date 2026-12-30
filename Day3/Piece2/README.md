@@ -788,16 +788,17 @@ The result is a Quotes API that supports both internal and Entra authentication 
 
 ## 17. Service Bus Messaging
 
-When a quote is created, the API publishes an event to an Azure Service Bus topic. Two subscriptions each receive their own copy and process it independently.
+When a quote is created, the API saves an event with it and then publishes that event to an Azure Service Bus topic. Two subscriptions each receive their own copy and process it independently.
 
-Messaging is **off by default**. It turns on only when `ServiceBus:FullyQualifiedNamespace` is set. Without it, the API works as described in the sections above and needs no broker.
+Publishing is **off by default**. It turns on only when `ServiceBus:FullyQualifiedNamespace` is set. Without it, the API works as described in the sections above and needs no broker. Events are still saved, but they stay pending in the database.
 
 ### 17.1 Architecture
 
 ```mermaid
 flowchart LR
-    A["POST /api/quotes<br/>saves the quote"] --> Q["In-memory<br/>background queue"]
-    Q --> P["QuoteEventPublisher"]
+    A["POST /api/quotes"] -- "one transaction" --> O[("Quotes +<br/>OutboxMessages")]
+    O -- "pending rows" --> R["OutboxRelay"]
+    R --> P["QuoteEventPublisher"]
     P --> T(["Topic<br/>quote-events"])
     T --> S1(["Subscription<br/>audit"])
     T --> S2(["Subscription<br/>notifications"])
@@ -811,8 +812,8 @@ flowchart LR
     S2 -. "malformed, or 3 failed deliveries" .-> X2(["Dead-letter queue"])
 ```
 
-1. **Save, then enqueue.** Only after the quote is saved does the endpoint add a publishing task to the background queue. The response does not wait for publishing.
-2. **Publish.** `QuoteEventPublisher` sends one JSON message to `quote-events`.
+1. **Save.** The quote and its event are saved together in one database transaction. The response does not wait for publishing.
+2. **Relay and publish.** `OutboxRelay` finds the pending event, and `QuoteEventPublisher` sends it to `quote-events` as one JSON message. See [Section 17.2](#172-transactional-outbox).
 3. **Fan out.** The subscriptions have no filters, so both receive every message.
 4. **Compete.** `QuoteEventConsumer` runs one processor per subscription, each handling up to two messages at once. Every extra running copy of the API adds two more consumers per subscription. Each message is delivered to one consumer at a time.
 5. **Handle.** The handler saves its result, and only then is the message completed.
@@ -838,14 +839,75 @@ The same `MessageId` is set on the Service Bus message itself. It depends only o
 |---|---|
 | `ServiceBus/Configuration/ServiceBusOptions.cs` | Settings and startup validation |
 | `ServiceBus/Messaging/QuoteCreatedMessage.cs` | Message contract and ID format |
+| `Outbox/OutboxMessage.cs` | The saved event: type, JSON payload, `CreatedAt` and `SentAt` |
+| `Outbox/OutboxConfiguration.cs` | Table mapping, with an index on pending messages |
+| `Outbox/OutboxRelay.cs` | Publishes pending messages and marks them as sent |
+| `Outbox/OutboxRelayOptions.cs` | Relay settings |
 | `ServiceBus/Messaging/QuoteEventPublisher.cs` | Sends messages to the topic |
 | `ServiceBus/Messaging/QuoteEventConsumer.cs` | Runs both processors and settles messages |
 | `ServiceBus/Messaging/IdempotentMessageProcessor.cs` | Duplicate detection |
 | `Extensions/InfrastuctureExtensions.cs` | Registers everything above |
 
-### 17.2 Duplicate Detection
+### 17.2 Transactional Outbox
 
-Service Bus can deliver a message more than once, for example when the API stops after saving but before completing the message. The handlers must therefore be **idempotent**: handling a message twice has the same effect as handling it once.
+#### The problem it solves
+
+The API used to save the quote first and then put a publishing task in an in-memory queue. These were two separate steps, so an event could be lost: if the API stopped before publishing, or publishing failed, the quote existed but its event was never sent. Nothing recorded that it was missing.
+
+Now the event is saved as a row in `OutboxMessages`, in the **same transaction** as the quote. Either both are saved or neither is. The event survives a restart or a broker outage, and stays in the table until it has been sent.
+
+#### Creating a quote
+
+1. `CreateQuoteCommandHandler` creates the quote and an outbox message with `Type` set to `QuoteCreated`, the event as JSON in `Payload`, and `SentAt` empty.
+2. `QuoteRepositories.AddAsync` adds both and calls `SaveChangesAsync` once, which is one transaction.
+3. The endpoint queues the audit log entry and returns `201 Created`.
+
+#### Publishing the event
+
+`OutboxRelay` is a background service. It checks for pending messages at startup, and again 5 seconds after each check ends. In each check it:
+
+1. Loads pending messages (`SentAt` is empty) in batches of 20, oldest first, until it has tried them all.
+2. Sends each one through `IQuoteEventPublisher`, using the `MessageId` from the payload, not the ID of the outbox row.
+3. Sets `SentAt` to the current UTC time, only after the send succeeds.
+
+The interval and batch size can be changed; see [Section 17.6](#176-configure-and-run-the-api).
+
+#### When something fails
+
+| What happens | Result |
+|---|---|
+| Sending fails | Error is logged, `SentAt` stays empty, and the next check tries again |
+| Payload cannot be read, or the type is unknown | Same, but trying again cannot succeed (see [Section 17.8](#178-limitations)) |
+| Database is unavailable | Error is logged, and the next check tries again |
+| API stops during a send | The send is cancelled, and the message stays pending |
+| API stops after a send but before `SentAt` is saved | The message is **sent again** after the restart |
+| Two running copies of the API read the same pending message | The message is **sent twice** |
+
+A failed message does not hold up newer ones: the relay moves on and returns to it in the next check.
+
+Delivery is therefore **at least once**. Every copy of an event has the same `MessageId`, so the consumers recognise and skip duplicates (see [Section 17.3](#173-duplicate-detection)).
+
+#### When Service Bus is not configured
+
+The relay is registered only when Service Bus is configured. Without it, every new quote still adds an outbox row, and those rows stay pending. **When Service Bus is turned on later, the relay publishes the whole backlog.**
+
+#### Audit logging is separate
+
+Two different things are called "audit":
+
+| | Audit log entry | `audit` subscription |
+|---|---|---|
+| Purpose | Writes a line to the application log | Handles the `QuoteCreated` event |
+| Runs through | `BackgroundTaskQueue` and `BackgroundTaskWorker` | Outbox, relay and Service Bus |
+| Result | Log line starting with `Audit:` | Row in `QuoteAuditEntries` |
+| Needs Service Bus | No | Yes |
+| Survives a restart | No, the queue is in memory | Yes |
+
+The background queue no longer publishes events.
+
+### 17.3 Duplicate Detection
+
+The same event can arrive more than once. The relay may send it twice (see [Section 17.2](#172-transactional-outbox)), or Service Bus may deliver it again, for example when the API stops after saving but before completing the message. The handlers must therefore be **idempotent**: handling a message twice has the same effect as handling it once.
 
 The `ProcessedMessages` table records what has been handled. Its primary key is **`(Subscription, MessageId)`**. Both subscriptions receive the same `MessageId`, so a key on `MessageId` alone would make one of them skip its work.
 
@@ -857,7 +919,7 @@ For each message, `IdempotentMessageProcessor`:
 
 A duplicate is completed normally, so it leaves the subscription. The topic's own duplicate detection is disabled; the database is what prevents repeated effects.
 
-### 17.3 Retries and Dead-Lettering
+### 17.4 Retries and Dead-Lettering
 
 | What happens | Result |
 |---|---|
@@ -893,7 +955,7 @@ Both were observed in earlier tests with the local Service Bus emulator, not yet
 
 A peeked message shows only its **failed** deliveries. The malformed message shows 0 because it was rejected during its first delivery.
 
-### 17.4 Azure Resources and Authentication
+### 17.5 Azure Resources and Authentication
 
 The API signs in to Service Bus with **its own identity**. There is no connection string, key or other secret to store.
 
@@ -916,16 +978,20 @@ The Container App's identity has two roles, both limited to the topic:
 
 These resources were created outside this repository; `infra/` does not define them.
 
-### 17.5 Configure and Run the API
+### 17.6 Configure and Run the API
 
 | Setting | Environment variable | Default |
 |---|---|---|
 | `ServiceBus:FullyQualifiedNamespace` | `ServiceBus__FullyQualifiedNamespace` | Empty: messaging is off |
 | `ServiceBus:TopicName` | `ServiceBus__TopicName` | `quote-events` |
+| `OutboxRelay:PollingIntervalSeconds` | `OutboxRelay__PollingIntervalSeconds` | `5` (allowed: 1 to 3600) |
+| `OutboxRelay:BatchSize` | `OutboxRelay__BatchSize` | `20` (allowed: 1 to 500) |
 
-Use the host name only, without `sb://`, `https://`, a port or a path. An invalid value stops the API at startup.
+For the namespace, use the host name only, without `sb://`, `https://`, a port or a path. An invalid value stops the API at startup. The relay settings are used and checked only when Service Bus is configured.
 
-**1. Update the database first.** The `AddMessageProcessing` migration adds the three messaging tables. The Container App uses SQL Server, which is not migrated at startup, so apply `Piece2.Migrations.SqlServer/Scripts/azure-sql-schema.sql` (see `Credential.md`). SQLite is migrated automatically.
+**1. Update the database first.** The `AddMessageProcessing` migration adds the three messaging tables, and `AddOutboxMessages` adds the outbox table. The Container App uses SQL Server, which is not migrated at startup, so apply `Piece2.Migrations.SqlServer/Scripts/azure-sql-schema.sql` (see `Credential.md`). SQLite is migrated automatically.
+
+> **The outbox table is required even when Service Bus is off.** Without it, every `POST /api/quotes` fails with a 500 error. Before applying the script, check that it creates `OutboxMessages`. If it does not, regenerate it with the command in `Credential.md`.
 
 **2. Deploy an image that contains this code.**
 
@@ -935,24 +1001,25 @@ Use the host name only, without `sb://`, `https://`, a port or a path. An invali
 az containerapp update --resource-group rg-thinkschool --name quotes-api --set-env-vars "ServiceBus__FullyQualifiedNamespace=thinkschool-quotes-bus.servicebus.windows.net"
 ```
 
-After a quote is created, the log should show one line per subscription:
+After a quote is created, the log should show one line from the relay and one per subscription:
 
 ```text
+Published outbox message <outbox-message-id> as quote-created:<quote-id>
 Completed message quote-created:<quote-id> from audit (duplicate: False)
 Completed message quote-created:<quote-id> from notifications (duplicate: False)
 ```
 
-If Service Bus cannot be reached, the API still starts and creates quotes. The consumer logs errors and keeps trying to connect.
+If Service Bus cannot be reached, the API still starts and creates quotes. The consumer logs errors and keeps trying to connect. Events stay pending in the outbox, and the relay sends them once Service Bus is available again.
 
 #### Local development
 
-Leave the setting empty; the API then runs without Service Bus.
+Leave the namespace empty; the API then runs without Service Bus, and outbox rows stay pending.
 
 > **Do not point a local copy at the shared namespace while the Container App is using it.** Your copy would compete for the same messages and save the results in your local database, so the deployed app would never handle them.
 
 To test against a separate namespace, run `az login` and set `$env:ServiceBus__FullyQualifiedNamespace`. Your own account needs the two roles above.
 
-### 17.6 Run the Messaging Tests
+### 17.7 Run the Messaging Tests
 
 These tests use fakes instead of a real broker, so they need no Azure sign-in:
 
@@ -961,7 +1028,7 @@ dotnet test Quotes.Tests.Unit
 dotnet test Tests.Integration
 ```
 
-The handler tests also run against SQL Server in a Docker container:
+The handler tests and a relay test also run against SQL Server in a Docker container:
 
 ```powershell
 dotnet test Quotes.Tests.Integration
@@ -969,10 +1036,10 @@ dotnet test Quotes.Tests.Integration
 
 No automated test connects to Azure Service Bus.
 
-### 17.7 Limitations
+### 17.8 Limitations
 
-- **No transactional outbox.** The quote and its event are not saved together. If the API stops before publishing, or publishing fails after the SDK's own retries, the quote exists but its event is never sent.
-- **A long broker outage can slow quote creation.** The background worker publishes one message at a time from a queue of 100. If the queue fills up, `POST /api/quotes` waits for space.
+- **No attempt limit for outbox messages.** A message that can never be sent, such as one with an unreadable payload, is tried again in every check and logs an error each time. Attempts are not counted, and there is no way to set such a message aside.
+- **Sent outbox messages are never deleted,** so `OutboxMessages` keeps growing.
 - **No dead-letter monitoring or replay.** Malformed messages and handler errors are logged, but nothing watches the dead-letter queues or resends messages.
 - **Retries have no delay.** A short database outage could use up all three deliveries and dead-letter a valid message.
 - **`ProcessedMessages` is never cleaned up,** so it keeps growing.

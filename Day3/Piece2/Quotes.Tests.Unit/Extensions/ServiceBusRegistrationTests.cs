@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Piece2.Configuration;
 using Piece2.Extensions;
 using Piece2.Messaging;
+using Piece2.Outbox;
 
 namespace Quotes.Tests.Unit.Extensions;
 
@@ -21,7 +22,8 @@ public class ServiceBusRegistrationTests
     private static ServiceProvider Build(
         string? fullyQualifiedNamespace,
         string? topicName = "quote-events",
-        string? connectionString = null) =>
+        string? connectionString = null,
+        string? batchSize = null) =>
         new ServiceCollection()
             .AddLogging()
             .AddInfrastructure(new ConfigurationBuilder()
@@ -29,7 +31,9 @@ public class ServiceBusRegistrationTests
                 {
                     ["ServiceBus:FullyQualifiedNamespace"] = fullyQualifiedNamespace,
                     ["ServiceBus:TopicName"] = topicName,
-                    ["ServiceBus:ConnectionString"] = connectionString
+                    ["ServiceBus:ConnectionString"] = connectionString,
+                    // A null value would be bound as 0 instead of keeping the default.
+                    [batchSize is null ? "Unused" : "OutboxRelay:BatchSize"] = batchSize
                 })
                 .Build())
             .BuildServiceProvider(validateScopes: true);
@@ -99,6 +103,32 @@ public class ServiceBusRegistrationTests
         services.GetServices<IHostedService>().OfType<QuoteEventConsumer>().Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task AddInfrastructure_Namespace_RegistersOneOutboxRelayWithDefaultSettings()
+    {
+        // Act
+        await using var services = Build(Namespace);
+
+        // Assert
+        services.GetServices<IHostedService>().OfType<OutboxRelay>().Should().ContainSingle();
+        var options = services.GetRequiredService<IOptions<OutboxRelayOptions>>().Value;
+        options.PollingIntervalSeconds.Should().Be(5);
+        options.BatchSize.Should().Be(20);
+    }
+
+    [Fact]
+    public async Task AddInfrastructure_InvalidRelayBatchSize_FailsValidation()
+    {
+        // Arrange
+        await using var services = Build(Namespace, batchSize: "0");
+
+        // Act
+        var act = () => services.GetRequiredService<IOptions<OutboxRelayOptions>>().Value;
+
+        // Assert
+        act.Should().Throw<OptionsValidationException>().WithMessage("*BatchSize*");
+    }
+
     [Theory]
     [InlineData("test-namespace")]
     [InlineData("sb://test-namespace.servicebus.windows.net")]
@@ -138,6 +168,6 @@ public class ServiceBusRegistrationTests
         services.GetService<ServiceBusClient>().Should().BeNull();
         services.GetService<TokenCredential>().Should().BeNull();
         services.GetService<IQuoteEventPublisher>().Should().BeNull();
-        services.GetServices<IHostedService>().Should().NotContain(s => s is QuoteEventConsumer);
+        services.GetServices<IHostedService>().Should().NotContain(s => s is QuoteEventConsumer || s is OutboxRelay);
     }
 }
