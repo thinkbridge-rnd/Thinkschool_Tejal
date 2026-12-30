@@ -1,12 +1,14 @@
 using System.Security.Claims;
 using Piece2.Authorization;
+using Piece2.Messaging;
 using Piece2.Models;
+using Piece2.Outbox;
 using Piece2.Repositories;
 using Piece2.Services;
 
 namespace Piece2.Commands;
 
-// Creates and stores a quote for the authenticated caller.
+// Creates and stores a quote for the authenticated caller, together with its QuoteCreated event.
 // The endpoint keeps HTTP concerns (status codes, problem details, Location);
 // this handler decides what happened.
 public sealed class CreateQuoteCommandHandler(
@@ -25,18 +27,23 @@ public sealed class CreateQuoteCommandHandler(
         if (createdBy is null)
             return new CreateQuoteResult.OwnerUnavailable();
 
+        var now = clock.UtcNow.UtcDateTime;
+
         var creationResult = Quote.Create(
             command.Author,
             command.Text,
             createdBy,
-            clock.UtcNow.UtcDateTime);
+            now);
 
         if (creationResult is QuoteCreationResult.Failure failure)
             return new CreateQuoteResult.Invalid(failure.Error);
 
         var quote = ((QuoteCreationResult.Success)creationResult).Value;
 
-        await repository.AddAsync(quote, ct);
+        var outboxMessage = OutboxMessage.ForQuoteCreated(
+            QuoteCreatedMessage.Create(quote.Id, quote.Author), now);
+
+        await repository.AddAsync(quote, outboxMessage, ct);
 
         return new CreateQuoteResult.Created(quote);
     }

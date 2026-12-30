@@ -2,10 +2,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
 using Piece2.Authorization;
 using Piece2.Commands;
-using Piece2.Messaging;
 using Piece2.Models;
 using Piece2.Queries;
 using Piece2.Repositories;
@@ -50,8 +48,6 @@ public static class QuoteEndpoints
             ClaimsPrincipal user,
             CreateQuoteCommandHandler handler,
             IBackgroundTaskQueue backgroundTasks,
-            // Null when Service Bus is not configured.
-            [FromServices] IQuoteEventPublisher? eventPublisher,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -80,10 +76,6 @@ public static class QuoteEndpoints
                     // cancel this: the request's token is deliberately not used.
                     await backgroundTasks.EnqueueAsync(
                         CreateAuditTask(quote.Id, quote.Author), CancellationToken.None);
-
-                    if (eventPublisher is not null)
-                        await backgroundTasks.EnqueueAsync(
-                            CreatePublishTask(quote.Id, quote.Author), CancellationToken.None);
 
                     return Results.Created(
                         $"/api/quotes/{quote.Id}", quote);
@@ -256,16 +248,6 @@ public static class QuoteEndpoints
 
             return Task.CompletedTask;
         };
-
-    // Also runs on the background worker, which logs the exception when publishing fails.
-    private static Func<IServiceProvider, CancellationToken, Task> CreatePublishTask(
-        Guid quoteId, string author)
-    {
-        var message = QuoteCreatedMessage.Create(quoteId, author);
-
-        return (services, ct) =>
-            services.GetRequiredService<IQuoteEventPublisher>().PublishAsync(message, ct);
-    }
 
     private static Dictionary<string, string[]> GetCreationErrors(
         QuoteCreationError error)

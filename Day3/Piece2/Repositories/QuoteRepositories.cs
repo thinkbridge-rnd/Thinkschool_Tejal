@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using Piece2.Data;
 using Piece2.Models;
+using Piece2.Outbox;
 using Microsoft.EntityFrameworkCore;
 
 namespace Piece2.Repositories;
@@ -48,10 +49,12 @@ public class QuoteRepositories : IQuoteRepositories
     }
 
     public async Task<Quote> AddAsync(
-        Quote quote, CancellationToken ct)
+        Quote quote, OutboxMessage outboxMessage, CancellationToken ct)
     {
         _context.Quotes.Add(quote);
+        _context.OutboxMessages.Add(outboxMessage);
 
+        // One SaveChanges is one transaction: the quote and its event are saved together or not at all.
         await _context.SaveChangesAsync(ct);
 
         return quote;

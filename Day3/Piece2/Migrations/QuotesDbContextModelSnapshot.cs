@@ -15,7 +15,7 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229045612_AddMessageProcessing";
+    public override string LastMigrationId => "20261230043458_AddOutboxMessages";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -202,6 +202,36 @@ partial class QuotesDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("Users");
+            });
+
+        modelBuilder.Entity("Piece2.Outbox.OutboxMessage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Payload")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("SentAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CreatedAt")
+                    .HasDatabaseName("IX_OutboxMessages_Unsent")
+                    .HasFilter("SentAt IS NULL");
+
+                b.ToTable("OutboxMessages");
             });
 
         modelBuilder.Entity("Piece2.Models.Collection", b =>

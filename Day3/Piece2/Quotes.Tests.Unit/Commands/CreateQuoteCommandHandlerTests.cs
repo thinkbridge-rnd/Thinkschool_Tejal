@@ -1,9 +1,12 @@
 using System.Security.Claims;
+using System.Text.Json;
 using FluentAssertions;
 using NSubstitute;
 using Piece2.Authorization;
 using Piece2.Commands;
+using Piece2.Messaging;
 using Piece2.Models;
+using Piece2.Outbox;
 using Piece2.Repositories;
 using Piece2.Services;
 
@@ -24,7 +27,8 @@ public class CreateQuoteCommandHandlerTests
     public CreateQuoteCommandHandlerTests()
     {
         _clock.UtcNow.Returns(Now);
-        _repository.AddAsync(Arg.Any<Quote>(), Arg.Any<CancellationToken>())
+        _repository.AddAsync(
+                Arg.Any<Quote>(), Arg.Any<OutboxMessage>(), Arg.Any<CancellationToken>())
             .Returns(call => call.Arg<Quote>());
     }
 
@@ -56,7 +60,31 @@ public class CreateQuoteCommandHandlerTests
         quote.Text.Should().Be("Imagination is the discovering faculty.");
         quote.CreatedBy.Should().Be($"internal:{subject}");
         quote.CreatedAt.Should().Be(new DateTime(2026, 12, 14, 4, 0, 15, 123, DateTimeKind.Utc));
-        await _repository.Received(1).AddAsync(quote, cts.Token);
+        await _repository.Received(1).AddAsync(quote, Arg.Any<OutboxMessage>(), cts.Token);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ValidCommand_SavesAnUnsentQuoteCreatedOutboxMessageWithTheQuote()
+    {
+        // Arrange
+        OutboxMessage? saved = null;
+        await _repository.AddAsync(
+            Arg.Any<Quote>(), Arg.Do<OutboxMessage>(message => saved = message), Arg.Any<CancellationToken>());
+
+        // Act
+        var result = await CreateHandler().HandleAsync(
+            new CreateQuoteCommand("  Ada Lovelace  ", "Text"), InternalUser("user-1"), CancellationToken.None);
+
+        // Assert
+        var quote = result.Should().BeOfType<CreateQuoteResult.Created>().Subject.Quote;
+        saved.Should().NotBeNull();
+        saved!.Id.Should().NotBe(Guid.Empty).And.NotBe(quote.Id);
+        saved.Type.Should().Be("QuoteCreated");
+        saved.CreatedAt.Should().Be(new DateTime(2026, 12, 14, 4, 0, 15, 123, DateTimeKind.Utc));
+        saved.CreatedAt.Kind.Should().Be(DateTimeKind.Utc);
+        saved.SentAt.Should().BeNull();
+        JsonSerializer.Deserialize<QuoteCreatedMessage>(saved.Payload).Should().Be(
+            new QuoteCreatedMessage($"quote-created:{quote.Id}", quote.Id, "Ada Lovelace"));
     }
 
     [Theory]
@@ -73,7 +101,7 @@ public class CreateQuoteCommandHandlerTests
 
         // Assert
         result.Should().Be(new CreateQuoteResult.Invalid(expected));
-        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default!, default);
     }
 
     [Theory]
@@ -90,7 +118,7 @@ public class CreateQuoteCommandHandlerTests
 
         // Assert
         result.Should().Be(new CreateQuoteResult.Invalid(expected));
-        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default!, default);
     }
 
     [Fact]
@@ -107,7 +135,7 @@ public class CreateQuoteCommandHandlerTests
 
         // Assert
         result.Should().BeOfType<CreateQuoteResult.OwnerUnavailable>();
-        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default!, default);
     }
 
     [Fact]
@@ -118,14 +146,15 @@ public class CreateQuoteCommandHandlerTests
             new CreateQuoteCommand("", ""), new ClaimsPrincipal(new ClaimsIdentity()), CancellationToken.None);
 
         result.Should().BeOfType<CreateQuoteResult.OwnerUnavailable>();
-        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await _repository.DidNotReceiveWithAnyArgs().AddAsync(default!, default!, default);
     }
 
     [Fact]
     public async Task HandleAsync_RepositoryFails_PropagatesException()
     {
         // Arrange: failures are left to ExceptionHandlingMiddleware, as before.
-        _repository.AddAsync(Arg.Any<Quote>(), Arg.Any<CancellationToken>())
+        _repository.AddAsync(
+                Arg.Any<Quote>(), Arg.Any<OutboxMessage>(), Arg.Any<CancellationToken>())
             .Returns<Task<Quote>>(_ => throw new InvalidOperationException("database down"));
 
         // Act

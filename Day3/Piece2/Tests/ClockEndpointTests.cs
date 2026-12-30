@@ -12,6 +12,7 @@ using Piece2.Endpoints;
 using Piece2.Extensions;
 using Piece2.Middleware;
 using Piece2.Models;
+using Piece2.Outbox;
 using Piece2.Repositories;
 using Piece2.Services;
 
@@ -223,7 +224,7 @@ sealed class ExistingQuoteRepository(Guid existingQuoteId) : IQuoteRepositories
         int page, int size, CancellationToken ct) =>
         throw new NotSupportedException();
 
-    public Task<Quote> AddAsync(Quote quote, CancellationToken ct) =>
+    public Task<Quote> AddAsync(Quote quote, OutboxMessage outboxMessage, CancellationToken ct) =>
         throw new NotSupportedException();
 
     public async Task<Quote?> GetByIdAsync(Guid id, CancellationToken ct)

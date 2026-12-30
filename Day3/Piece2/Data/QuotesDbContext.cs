@@ -2,6 +2,7 @@ namespace Piece2.Data;
 
 using Microsoft.EntityFrameworkCore;
 using Piece2.Models;
+using Piece2.Outbox;
 
 
 public class QuotesDbContext(DbContextOptions<QuotesDbContext> options) : DbContext(options)
@@ -19,6 +20,8 @@ public class QuotesDbContext(DbContextOptions<QuotesDbContext> options) : DbCont
     public DbSet<QuoteAuditEntry> QuoteAuditEntries { get; set; }
 
     public DbSet<QuoteNotification> QuoteNotifications { get; set; }
+
+    public DbSet<OutboxMessage> OutboxMessages { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -139,5 +142,7 @@ public class QuotesDbContext(DbContextOptions<QuotesDbContext> options) : DbCont
         modelBuilder.Entity<QuoteNotification>()
             .Property(notification => notification.Text)
             .HasMaxLength(300);
+
+        modelBuilder.ApplyConfiguration(new OutboxConfiguration());
     }
 }
