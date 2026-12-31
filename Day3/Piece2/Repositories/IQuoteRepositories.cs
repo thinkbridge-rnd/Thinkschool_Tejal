@@ -16,6 +16,8 @@ public interface IQuoteRepositories
     Task<Quote?> GetByIdAsync(
         Guid id, CancellationToken ct);
 
+    Task<List<Quote>?> GetByIdsAsync(IEnumerable<Guid> quoteIds, CancellationToken ct);
+
     Task UpdateAsync(
         Quote quote, CancellationToken ct);
 

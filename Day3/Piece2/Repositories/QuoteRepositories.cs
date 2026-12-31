@@ -72,6 +72,22 @@ public class QuoteRepositories : IQuoteRepositories
         return quote;
     }
 
+    public async Task<List<Quote>?> GetByIdsAsync(IEnumerable<Guid> quoteIds,CancellationToken ct)
+    {   
+        if(quoteIds == null || !quoteIds.Any())
+        {
+            return null ;
+        }
+        
+
+        var quotes = await _context.Quotes
+            .AsNoTracking()
+            .Where(q => quoteIds.Contains(q.Id) && !q.IsDeleted)
+            .ToListAsync(ct);
+        return quotes;
+    }
+
+
     public async Task UpdateAsync(
         Quote quote, CancellationToken ct)
     {

@@ -19,9 +19,10 @@ using Piece2.Services;
 var expectedUtcNow = new DateTimeOffset(
     2025, 2, 3, 4, 5, 6, TimeSpan.Zero).AddTicks(1234567);
 var fixedClock = new FixedClock(expectedUtcNow);
-var quoteId = Guid.NewGuid();
+var existingQuote = ((QuoteCreationResult.Success)
+    Quote.Create("Existing author", "Existing text", createdBy: null, DateTime.UnixEpoch)).Value;
 var collections = new InMemoryCollectionRepository();
-var quotes = new ExistingQuoteRepository(quoteId);
+var quotes = new ExistingQuoteRepository(existingQuote);
 
 var builder = WebApplication.CreateBuilder();
 builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -106,7 +107,7 @@ try
 
     var addResponse = await client.PostAsJsonAsync(
         $"/api/collections/{created.Id}/items",
-        new AddCollectionItemRequest { QuoteId = quoteId });
+        new AddCollectionItemRequest { QuoteId = existingQuote.Id });
     Ensure(addResponse.StatusCode == HttpStatusCode.NoContent,
         "Expected quote addition to return 204.");
 
@@ -115,13 +116,21 @@ try
     Ensure(collectionResponse.StatusCode == HttpStatusCode.OK,
         "Expected collection retrieval to return 200.");
 
+    // Not CollectionResponse: its Quote has no public constructor, so JSON cannot be read into it.
     var result = await collectionResponse.Content
-        .ReadFromJsonAsync<CollectionResponse>()
+        .ReadFromJsonAsync<CollectionResult>()
         ?? throw new InvalidOperationException("Collection response was empty.");
 
     Ensure(result.Items.Count == 1, "Expected one collection item.");
     Ensure(result.Items[0].AddedAt == expectedUtcNow,
         $"Expected fixed timestamp {expectedUtcNow:O}, got {result.Items[0].AddedAt:O}.");
+    Ensure(result.Items[0].QuoteId == existingQuote.Id,
+        $"Expected quote ID {existingQuote.Id}, got {result.Items[0].QuoteId}.");
+
+    var expectedQuote = new QuoteResult(
+        existingQuote.Id, existingQuote.Author, existingQuote.Text);
+    Ensure(result.Items[0].Quote == expectedQuote,
+        $"Expected {expectedQuote}, got {result.Items[0].Quote?.ToString() ?? "null"}.");
 
     var blockedQuoteId = Guid.NewGuid();
     quotes.BlockLookup(blockedQuoteId);
@@ -178,6 +187,13 @@ static void Ensure(bool condition, string message)
         throw new InvalidOperationException(message);
 }
 
+// The parts of the collection JSON checked above.
+sealed record CollectionResult(List<CollectionItemResult> Items);
+
+sealed record CollectionItemResult(Guid QuoteId, DateTimeOffset AddedAt, QuoteResult? Quote);
+
+sealed record QuoteResult(Guid Id, string Author, string Text);
+
 sealed class FixedClock(DateTimeOffset utcNow) : IClock
 {
     public DateTimeOffset UtcNow { get; } = utcNow;
@@ -203,7 +219,7 @@ sealed class InMemoryCollectionRepository : ICollectionRepository
         Task.FromResult(_collections.Remove(id));
 }
 
-sealed class ExistingQuoteRepository(Guid existingQuoteId) : IQuoteRepositories
+sealed class ExistingQuoteRepository(Quote existingQuote) : IQuoteRepositories
 {
     private readonly TaskCompletionSource<bool> _lookupRelease =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -244,10 +260,18 @@ sealed class ExistingQuoteRepository(Guid existingQuoteId) : IQuoteRepositories
             }
         }
 
-        return id == existingQuoteId
-            ? ((QuoteCreationResult.Success)
-                Quote.Create("Existing author", "Existing text", createdBy: null, DateTime.UnixEpoch)).Value
-            : null;
+        return id == existingQuote.Id ? existingQuote : null;
+    }
+
+    // Like the real repository: null when no ids are given, otherwise only the quotes that exist.
+    public Task<List<Quote>?> GetByIdsAsync(IEnumerable<Guid> quoteIds, CancellationToken ct)
+    {
+        if (quoteIds is null || !quoteIds.Any())
+            return Task.FromResult<List<Quote>?>(null);
+
+        List<Quote> found = quoteIds.Contains(existingQuote.Id) ? [existingQuote] : [];
+
+        return Task.FromResult<List<Quote>?>(found);
     }
 
     public Task UpdateAsync(Quote quote, CancellationToken ct) =>

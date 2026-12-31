@@ -3,6 +3,7 @@ using Azure.Identity;
 using Azure.Messaging.ServiceBus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Piece2.Caching;
 using Piece2.Commands;
 using Piece2.Configuration;
 using Piece2.Data;
@@ -63,6 +64,7 @@ public static class InfrastructureExtensions
         services.AddScoped<CreateQuoteCommandHandler>();
         // Read side (CQRS): scoped because it uses the scoped DbContext.
         services.AddScoped<LatestQuotesQueryHandler>();
+        services.AddQuotesCaching(configuration);
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddSingleton<IRefreshTokenService, RefreshTokenService>();

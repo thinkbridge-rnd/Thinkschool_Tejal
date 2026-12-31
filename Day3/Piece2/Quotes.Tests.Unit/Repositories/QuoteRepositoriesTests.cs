@@ -88,4 +88,35 @@ public sealed class QuoteRepositoriesTests : IDisposable
         (await check.Quotes.CountAsync()).Should().Be(0);
         (await check.OutboxMessages.CountAsync()).Should().Be(0);
     }
+
+    [Fact]
+    public async Task GetByIdsAsync_ActiveAndSoftDeletedIds_ReturnsOnlyTheRequestedActiveQuotes()
+    {
+        // Arrange
+        var firstActive = CreateQuote("First active");
+        var secondActive = CreateQuote("Second active");
+        var deleted = CreateQuote("Deleted");
+        deleted.SoftDelete();
+        var notRequested = CreateQuote("Not requested");
+
+        await using (var arrange = CreateContext())
+        {
+            arrange.Quotes.AddRange(firstActive, secondActive, deleted, notRequested);
+            await arrange.SaveChangesAsync();
+        }
+
+        await using var db = CreateContext();
+
+        // Act
+        var result = await new QuoteRepositories(db, NullLogger<QuoteRepositories>.Instance)
+            .GetByIdsAsync([firstActive.Id, deleted.Id, secondActive.Id], CancellationToken.None);
+
+        // Assert: in any order, because the query does not sort.
+        result.Should().NotBeNull();
+        result!.Select(quote => quote.Id).Should().BeEquivalentTo([firstActive.Id, secondActive.Id]);
+        result.Should().OnlyContain(quote => !quote.IsDeleted);
+    }
+
+    private static Quote CreateQuote(string text) =>
+        ((QuoteCreationResult.Success)Quote.Create("Ada Lovelace", text, "internal:user-1", Now)).Value;
 }
