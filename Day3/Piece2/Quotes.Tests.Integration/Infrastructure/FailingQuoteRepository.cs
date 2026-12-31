@@ -20,6 +20,9 @@ public sealed class FailingQuoteRepository : IQuoteRepositories
     public Task<Quote?> GetByIdAsync(Guid id, CancellationToken ct) =>
         throw new InvalidOperationException(SecretMessage);
 
+    public Task<List<Quote>?> GetByIdsAsync(IEnumerable<Guid> quoteIds, CancellationToken ct) =>
+        throw new InvalidOperationException(SecretMessage);
+
     public Task UpdateAsync(Quote quote, CancellationToken ct) =>
         throw new InvalidOperationException(SecretMessage);
 

@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Piece2.Authorization;
+using Piece2.Caching;
 using Piece2.Commands;
 using Piece2.Models;
 using Piece2.Queries;
@@ -47,6 +48,7 @@ public static class QuoteEndpoints
             CreateQuoteRequest request,
             ClaimsPrincipal user,
             CreateQuoteCommandHandler handler,
+            CacheInvalidationService cacheInvalidation,
             IBackgroundTaskQueue backgroundTasks,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
@@ -67,6 +69,8 @@ public static class QuoteEndpoints
 
                 case CreateQuoteResult.Created created:
                     var quote = created.Quote;
+
+                    await cacheInvalidation.InvalidateQuotesAsync();
 
                     logger.LogInformation(
                         "Created quote {QuoteId} by {Author}",
@@ -106,6 +110,7 @@ public static class QuoteEndpoints
             ClaimsPrincipal user,
             IAuthorizationService authorizationService,
             IQuoteRepositories repository,
+            CacheInvalidationService cacheInvalidation,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -132,6 +137,7 @@ public static class QuoteEndpoints
                     GetCreationErrors(failure.Error));
 
             await repository.UpdateAsync(quote, ct);
+            await cacheInvalidation.InvalidateQuotesAsync();
 
             logger.LogInformation(
                 "Updated quote {QuoteId}", quote.Id);
@@ -144,6 +150,7 @@ public static class QuoteEndpoints
             ClaimsPrincipal user,
             IAuthorizationService authorizationService,
             IQuoteRepositories repository,
+            CacheInvalidationService cacheInvalidation,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -167,6 +174,8 @@ public static class QuoteEndpoints
             if (!deleted)
                 return Results.NotFound();
 
+            await cacheInvalidation.InvalidateQuotesAsync();
+
             logger.LogInformation(
                 "Deleted quote {QuoteId}", id);
 
@@ -179,7 +188,7 @@ public static class QuoteEndpoints
     private static async Task<IResult> GetQuotesPageAsync(
         int? page,
         int? size,
-        IQuoteRepositories repository,
+        QuotesPageQueryService quotesPages,
         ILoggerFactory loggerFactory,
         CancellationToken ct)
     {
@@ -209,8 +218,10 @@ public static class QuoteEndpoints
             return Results.ValidationProblem(errors);
         }
 
-        var (items, totalCount) =
-            await repository.GetPagedAsync(
+        // Cached. Runs after authorization and validation, so the protected endpoint can share the
+        // public one's entries and invalid paging never reaches the cache.
+        var (totalCount, items) =
+            await quotesPages.GetPageAsync(
                 currentPage, pageSize, ct);
 
         logger.LogInformation(

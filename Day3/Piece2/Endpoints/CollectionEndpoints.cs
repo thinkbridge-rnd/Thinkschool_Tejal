@@ -53,12 +53,24 @@ public static class CollectionEndpoints
             ClaimsPrincipal user,
             CallerIdentity callerIdentity,
             ICollectionRepository repository,
+            IQuoteRepositories quoteRepository,
             CancellationToken ct) =>
         {
             var collection = await repository.GetByIdAsync(id, ct);
+            var Items=collection?.Items;
+            
+            var quoteIds=Items?.Select(item=>item.QuoteId)??[];
+            
+            var quotes=await quoteRepository.GetByIdsAsync(quoteIds, ct);
+
+          
+
+          
+
+
             return collection is null || !collection.IsOwnedBy(callerIdentity.GetOwnerKey(user))
                 ? Results.NotFound()
-                : Results.Ok(ToResponse(collection));
+                : Results.Ok( ToResponse(collection, quotes));
         })
         .WithName("GetCollectionById")
         .WithSummary("Get a collection by ID")
@@ -131,7 +143,7 @@ public static class CollectionEndpoints
         return app;
     }
 
-    private static CollectionResponse ToResponse(Collection collection) =>
+    private static CollectionResponse ToResponse(Collection collection, List<Quote>? quote=null) =>
         new(
             collection.Id,
             collection.Name,
@@ -142,7 +154,9 @@ public static class CollectionEndpoints
                     new DateTimeOffset(
                         DateTime.SpecifyKind(
                             item.AddedAt,
-                            DateTimeKind.Utc))))
+                            DateTimeKind.Utc)),
+                            quote?.FirstOrDefault(q => q.Id == item.QuoteId)
+                            ))
                 .ToArray());
 }
 
@@ -170,4 +184,6 @@ public sealed record CollectionResponse(
 /// <summary>A quote reference in a collection.</summary>
 public sealed record CollectionItemResponse(
     Guid QuoteId,
-    DateTimeOffset AddedAt);
+    DateTimeOffset AddedAt,
+    Quote? Quote
+    );
