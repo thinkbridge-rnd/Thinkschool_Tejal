@@ -1,0 +1,52 @@
+ @if (auth.isAuthenticated()) {
+      <div class="session">
+        <div class="session-user">
+          <span><span class="visually-hidden">Signed in as </span><strong>{{ auth.email() }}</strong></span>
+          <span class="muted">{{ auth.permissions().length > 0 ? auth.permissions().join(', ') : 'read-only' }}</span>
+        </div>
+        <button type="button" (click)="logout()" [disabled]="busy()">Log out</button>
+      </div>
+    } @else {
+      @if (error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      } @else if (auth.sessionMessage(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+      <form class="login" [formGroup]="form" (ngSubmit)="login()" novalidate>
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input
+            #emailInput
+            id="login-email"
+            type="email"
+            formControlName="email"
+            autocomplete="username"
+            aria-required="true"
+            [attr.aria-invalid]="showError('email') ? 'true' : null"
+            [attr.aria-describedby]="showError('email') ? 'login-email-error' : null"
+          />
+          @if (showError('email')) {
+            <p id="login-email-error" class="field-error">
+              {{ form.controls.email.hasError('required') ? 'Email is required.' : 'Enter a valid email address.' }}
+            </p>
+          }
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input
+            #passwordInput
+            id="login-password"
+            type="password"
+            formControlName="password"
+            autocomplete="current-password"
+            aria-required="true"
+            [attr.aria-invalid]="showError('password') ? 'true' : null"
+            [attr.aria-describedby]="showError('password') ? 'login-password-error' : null"
+          />
+          @if (showError('password')) {
+            <p id="login-password-error" class="field-error">Password is required.</p>
+          }
+        </div>
+        <button type="submit" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Log in' }}</button>
+      </form>
+    }

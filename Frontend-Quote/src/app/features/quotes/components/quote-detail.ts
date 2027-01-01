@@ -21,52 +21,7 @@ type DetailState =
   changeDetection: ChangeDetectionStrategy.OnPush,
   // vt-quote-content: shared view-transition-name with the list (see styles.css).
   host: { class: 'quote-page vt-quote-content' },
-  template: `
-    <a class="back-link" routerLink="/quotes">← Back to all quotes</a>
-    <header class="page-header">
-      <h2>Quote details</h2>
-    </header>
-
-    @switch (state().status) {
-      @case ('loading') {
-        <p class="loading" data-testid="loading">Loading quote…</p>
-      }
-      @case ('not-found') {
-        <div class="error" role="alert" data-testid="not-found">
-          <p>Quote not found. It may have been deleted, or the link is wrong.</p>
-        </div>
-      }
-      @case ('invalid-id') {
-        <div class="error" role="alert" data-testid="invalid-id">
-          <p>This link does not contain a valid quote id.</p>
-        </div>
-      }
-      @case ('error') {
-        <div class="error" role="alert" data-testid="error">
-          <p>{{ errorMessage() }}</p>
-          <button type="button" (click)="retry()">Retry</button>
-        </div>
-      }
-      @default {
-        @if (selectedQuote(); as quote) {
-          <article class="quote detail" data-testid="quote">
-            <blockquote>“{{ quote.text }}”</blockquote>
-            <p class="author">— {{ quote.author }}</p>
-            <dl>
-              <dt>Id</dt>
-              <dd><code>{{ quote.id }}</code></dd>
-              <dt>Created</dt>
-              <dd>{{ quote.createdAt ? (quote.createdAt | date: 'medium') : 'Unknown' }}</dd>
-              @if (quote.tag) {
-                <dt>Tag</dt>
-                <dd>{{ quote.tag }} ({{ quote.category }})</dd>
-              }
-            </dl>
-          </article>
-        }
-      }
-    }
-  `,
+  templateUrl: './quote-detail.html',
 })
 export class QuoteDetail {
   private readonly api = inject(QuoteApiService);

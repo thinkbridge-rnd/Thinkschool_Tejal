@@ -38,67 +38,7 @@ const FIELD_ORDER: readonly QuoteField[] = ['author', 'text'];
   selector: 'app-quote-form',
   imports: [ReactiveFormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-      <h2>Add a quote</h2>
-      @if (!auth.isAuthenticated()) {
-        <p class="muted">Log in with an account that has the <code>quotes.write</code> permission to add quotes.</p>
-      }
-
-      <label for="author">Author</label>
-      <p id="author-hint" class="field-hint">Required. Up to {{ rules.authorMaxLength }} characters.</p>
-      <input
-        #authorInput
-        id="author"
-        formControlName="author"
-        aria-required="true"
-        [attr.aria-invalid]="showError('author') ? 'true' : null"
-        [attr.aria-describedby]="describedBy('author')"
-      />
-      @if (showError('author')) {
-        <p id="author-error" class="field-error" data-testid="author-error">
-          @if (form.controls.author.errors?.['required']) { Author is required. }
-          @else if (form.controls.author.errors?.['maxlength']) { Author must be at most {{ rules.authorMaxLength }} characters. }
-          @else if (form.controls.author.errors?.['server']) { {{ form.controls.author.errors?.['server'] }} }
-          @else { Author is invalid. }
-        </p>
-      }
-
-      <label for="text">Text</label>
-      <p id="text-hint" class="field-hint">Required. Up to {{ rules.textMaxLength }} characters.</p>
-      <textarea
-        #textInput
-        id="text"
-        formControlName="text"
-        rows="3"
-        aria-required="true"
-        [attr.aria-invalid]="showError('text') ? 'true' : null"
-        [attr.aria-describedby]="describedBy('text')"
-      ></textarea>
-      @if (showError('text')) {
-        <p id="text-error" class="field-error" data-testid="text-error">
-          @if (form.controls.text.errors?.['required']) { Text is required. }
-          @else if (form.controls.text.errors?.['maxlength']) { Text must be at most {{ rules.textMaxLength }} characters. }
-          @else if (form.controls.text.errors?.['server']) { {{ form.controls.text.errors?.['server'] }} }
-          @else { Text is invalid. }
-        </p>
-      }
-
-      <!--
-        Two persistent live regions, present (and empty) from the first render so screen readers
-        register them before any message arrives. Each message goes to exactly one region:
-        progress and success to the polite status region, server failures to the alert region.
-      -->
-      <div role="alert" data-testid="form-alert">
-        @if (submitError(); as message) {
-          <p class="error">{{ message }}</p>
-        }
-      </div>
-      <p role="status" class="visually-hidden" data-testid="form-status">{{ statusMessage() }}</p>
-
-      <button type="submit" [disabled]="submitting()">{{ submitting() ? 'Saving…' : 'Add quote' }}</button>
-    </form>
-  `,
+  templateUrl: './quote-form.html',
 })
 export class QuoteForm {
   private readonly api = inject(QuoteApiService);

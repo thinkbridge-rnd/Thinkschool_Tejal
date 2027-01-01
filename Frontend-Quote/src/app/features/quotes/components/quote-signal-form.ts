@@ -85,58 +85,7 @@ const FIELD_ORDER: readonly QuoteFieldName[] = ['author', 'text'];
   selector: 'app-quote-signal-form',
   imports: [FormRoot, FormField],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <!-- FormRoot sets novalidate, prevents the native submit and calls submit() with the options below. -->
-    <form [formRoot]="quoteForm">
-      <h2>Add a quote</h2>
-      @if (!auth.isAuthenticated()) {
-        <p class="muted">Log in with an account that has the <code>quotes.write</code> permission to add quotes.</p>
-      }
-
-      <label for="signal-author">Author</label>
-      <p id="signal-author-hint" class="field-hint">Required. Up to {{ rules.authorMaxLength }} characters.</p>
-      <input
-        id="signal-author"
-        [formField]="quoteForm.author"
-        aria-required="true"
-        [attr.aria-invalid]="showError('author') ? 'true' : null"
-        [attr.aria-describedby]="describedBy('author')"
-      />
-      @if (showError('author')) {
-        <p id="signal-author-error" class="field-error" data-testid="author-error">{{ errorMessage('author') }}</p>
-      }
-
-      <label for="signal-text">Text</label>
-      <p id="signal-text-hint" class="field-hint">Required. Up to {{ rules.textMaxLength }} characters.</p>
-      <textarea
-        id="signal-text"
-        [formField]="quoteForm.text"
-        rows="3"
-        aria-required="true"
-        [attr.aria-invalid]="showError('text') ? 'true' : null"
-        [attr.aria-describedby]="describedBy('text')"
-      ></textarea>
-      @if (showError('text')) {
-        <p id="signal-text-error" class="field-error" data-testid="text-error">{{ errorMessage('text') }}</p>
-      }
-
-      <!-- Persistent live regions, as in QuoteForm: status for progress/success, alert for failures. -->
-      <div role="alert" data-testid="form-alert">
-        @if (submitError(); as message) {
-          <p class="error">{{ message }}</p>
-        }
-      </div>
-      <p role="status" class="visually-hidden" data-testid="form-status">{{ statusMessage() }}</p>
-
-      <p class="muted form-state" data-testid="form-state">
-        Form state: {{ quoteForm().dirty() ? 'dirty' : 'pristine' }} ·
-        {{ quoteForm().touched() ? 'touched' : 'untouched' }} ·
-        {{ quoteForm().valid() ? 'valid' : 'invalid' }}
-      </p>
-
-      <button type="submit" [disabled]="submitting()">{{ submitting() ? 'Saving…' : 'Add quote' }}</button>
-    </form>
-  `,
+  templateUrl: './quote-signal-form.html',
 })
 export class QuoteSignalForm {
   private readonly api = inject(QuoteApiService);
