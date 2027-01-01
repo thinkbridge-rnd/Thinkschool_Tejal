@@ -1,0 +1,148 @@
+Test run for C:\Users\hp\OneDrive\Desktop\ThinkBridge\Day3\Piece2\Quotes.Tests.Unit\bin\Debug\net11.0\Quotes.Tests.Unit.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+C:\Users\hp\OneDrive\Desktop\ThinkBridge\Day3\Piece2\Quotes.Tests.Unit\bin\Debug\net11.0\Quotes.Tests.Unit.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 11.0.1)
+[xUnit.net 00:00:01.03]   Discovering: Quotes.Tests.Unit
+[xUnit.net 00:00:01.17]   Discovered:  Quotes.Tests.Unit
+[xUnit.net 00:00:01.20]   Starting:    Quotes.Tests.Unit
+     Warning:
+     The component "Fluent Assertions" is governed by the rules defined in the Xceed License Agreement and
+     the Xceed Fluent Assertions Community License. You may use Fluent Assertions free of charge for
+     non-commercial use only. An active subscription is required to use Fluent Assertions for commercial use.
+     Please contact Xceed Sales mailto:sales@xceed.com to acquire a subscription at a very low cost.
+     A paid commercial license supports the development and continued increasing support of
+     Fluent Assertions users under both commercial and community licenses. Help us
+     keep Fluent Assertions at the forefront of unit testing.
+     For more information, visit https://xceed.com/products/unit-testing/fluent-assertions/
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.Circuit_Reopens_WhenHalfOpenProbeFails [267 ms]
+  Standard Output Messages:
+ POST -> 503; backend calls: 1
+ POST -> 503; backend calls: 2
+ POST -> 503; backend calls: 3
+ T+0.000s [Error] Polly: Resilience event occurred. EventName: 'OnCircuitOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: '503'
+ T+0.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit OPENED for 5 s. HTTP status: ServiceUnavailable
+ POST -> 503; backend calls: 4
+ T+5.000s [Warning] Polly: Resilience event occurred. EventName: 'OnCircuitHalfOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: ''
+ T+5.000s [Information] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit HALF-OPEN. Sending one probe request
+ T+5.000s [Error] Polly: Resilience event occurred. EventName: 'OnCircuitOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: '503'
+ T+5.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit OPENED for 5 s. HTTP status: ServiceUnavailable
+ POST -> 503; backend calls: 5
+ GET -> BrokenCircuitException; backend calls: 5
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.UnsafeMethod_IsNotRetried(method: "POST") [13 ms]
+  Standard Output Messages:
+ POST -> 503; backend calls: 1
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.UnsafeMethod_IsNotRetried(method: "DELETE") [1 ms]
+  Standard Output Messages:
+ DELETE -> 503; backend calls: 1
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.UnsafeMethod_IsNotRetried(method: "PUT") [1 ms]
+  Standard Output Messages:
+ PUT -> 503; backend calls: 1
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.UnsafeMethod_IsNotRetried(method: "PATCH") [1 ms]
+  Standard Output Messages:
+ PATCH -> 503; backend calls: 1
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.AttemptTimeout_CancelsHangingRequest [42 ms]
+  Standard Output Messages:
+ T+3.000s [Error] Polly: Resilience event occurred. EventName: 'OnTimeout', Source: 'EntraBackchannel-standard//Standard-AttemptTimeout', Operation Key: '', Result: ''
+ T+3.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel ATTEMPT TIMEOUT: attempt cancelled after 3 s
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.TotalTimeout_StopsRequest_EvenWithRetriesRemaining [18 ms]
+  Standard Output Messages:
+ T+3.000s [Error] Polly: Resilience event occurred. EventName: 'OnTimeout', Source: 'EntraBackchannel-standard//Standard-AttemptTimeout', Operation Key: '', Result: ''
+ T+3.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel ATTEMPT TIMEOUT: attempt cancelled after 3 s
+ T+3.000s [Warning] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: 'The operation didn't complete within the allowed timeout of '00:00:03'.', Handled: 'True', Attempt: '0', Execution Time: 3000ms
+ T+3.000s [Warning] Polly: Resilience event occurred. EventName: 'OnRetry', Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: 'The operation didn't complete within the allowed timeout of '00:00:03'.'
+ T+3.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel retry 1. Delay: 500 ms. HTTP status: (null)
+ T+6.500s [Error] Polly: Resilience event occurred. EventName: 'OnTimeout', Source: 'EntraBackchannel-standard//Standard-AttemptTimeout', Operation Key: '', Result: ''
+ T+6.500s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel ATTEMPT TIMEOUT: attempt cancelled after 3 s
+ T+6.500s [Warning] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: 'The operation didn't complete within the allowed timeout of '00:00:03'.', Handled: 'True', Attempt: '1', Execution Time: 3000ms
+ T+6.500s [Warning] Polly: Resilience event occurred. EventName: 'OnRetry', Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: 'The operation didn't complete within the allowed timeout of '00:00:03'.'
+ T+6.500s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel retry 2. Delay: 1000 ms. HTTP status: (null)
+ T+10.000s [Error] Polly: Resilience event occurred. EventName: 'OnTimeout', Source: 'EntraBackchannel-standard//Standard-TotalRequestTimeout', Operation Key: '', Result: ''
+ T+10.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel TOTAL TIMEOUT: request abandoned after 10 s, including retries
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.ProductionConfiguration_HasExpectedValues [3 ms]
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.Get_IsRetried_WithExponentialBackoff [23 ms]
+  Standard Output Messages:
+ T+0.000s [Warning] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503', Handled: 'True', Attempt: '0', Execution Time: 0ms
+ T+0.000s [Warning] Polly: Resilience event occurred. EventName: 'OnRetry', Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503'
+ T+0.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel retry 1. Delay: 500 ms. HTTP status: ServiceUnavailable
+ T+0.500s [Warning] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503', Handled: 'True', Attempt: '1', Execution Time: 0ms
+ T+0.500s [Warning] Polly: Resilience event occurred. EventName: 'OnRetry', Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503'
+ T+0.500s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel retry 2. Delay: 1000 ms. HTTP status: ServiceUnavailable
+ T+1.500s [Warning] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503', Handled: 'True', Attempt: '2', Execution Time: 0ms
+ T+1.500s [Warning] Polly: Resilience event occurred. EventName: 'OnRetry', Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503'
+ T+1.500s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel retry 3. Delay: 2000 ms. HTTP status: ServiceUnavailable
+ T+3.500s [Error] Polly: Resilience event occurred. EventName: 'OnCircuitOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: '503'
+ T+3.500s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit OPENED for 5 s. HTTP status: ServiceUnavailable
+ T+3.500s [Error] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503', Handled: 'True', Attempt: '3', Execution Time: 0ms
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.TransientFailures_AreRetried_UntilSuccess [1 s]
+  Standard Output Messages:
+ [Warning] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503', Handled: 'True', Attempt: '0', Execution Time: 0.2321ms
+ [Warning] Polly: Resilience event occurred. EventName: 'OnRetry', Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503'
+ [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel retry 1. Delay: 669.7045 ms. HTTP status: ServiceUnavailable
+ [Warning] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503', Handled: 'True', Attempt: '1', Execution Time: 0.2608ms
+ [Warning] Polly: Resilience event occurred. EventName: 'OnRetry', Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503'
+ [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel retry 2. Delay: 376.44 ms. HTTP status: ServiceUnavailable
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.Circuit_Opens_FailsFast_ThenHalfOpens_AndClosesAfterSuccessfulProbe [8 ms]
+  Standard Output Messages:
+ POST -> 503; backend calls: 1
+ POST -> 503; backend calls: 2
+ POST -> 503; backend calls: 3
+ T+0.000s [Error] Polly: Resilience event occurred. EventName: 'OnCircuitOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: '503'
+ T+0.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit OPENED for 5 s. HTTP status: ServiceUnavailable
+ POST -> 503; backend calls: 4
+ GET -> BrokenCircuitException; backend calls: 4
+ GET -> BrokenCircuitException; backend calls: 4
+ T+5.000s [Warning] Polly: Resilience event occurred. EventName: 'OnCircuitHalfOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: ''
+ T+5.000s [Information] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit HALF-OPEN. Sending one probe request
+ T+5.000s [Information] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit CLOSED. Normal traffic resumed
+ GET -> 200; backend calls: 5
+ GET -> 200; backend calls: 6
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.PersistentFailure_IsReturnedToCaller_AfterThreeRetries [2 s]
+  Standard Output Messages:
+ [Warning] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503', Handled: 'True', Attempt: '0', Execution Time: 0.0432ms
+ [Warning] Polly: Resilience event occurred. EventName: 'OnRetry', Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503'
+ [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel retry 1. Delay: 562.0208 ms. HTTP status: ServiceUnavailable
+ [Warning] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503', Handled: 'True', Attempt: '1', Execution Time: 0.1825ms
+ [Warning] Polly: Resilience event occurred. EventName: 'OnRetry', Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503'
+ [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel retry 2. Delay: 461.4343 ms. HTTP status: ServiceUnavailable
+ [Warning] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503', Handled: 'True', Attempt: '2', Execution Time: 0.2414ms
+ [Warning] Polly: Resilience event occurred. EventName: 'OnRetry', Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503'
+ [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel retry 3. Delay: 1083.6496 ms. HTTP status: ServiceUnavailable
+ [Error] Polly: Resilience event occurred. EventName: 'OnCircuitOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: '503'
+ [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit OPENED for 5 s. HTTP status: ServiceUnavailable
+ [Error] Polly: Execution attempt. Source: 'EntraBackchannel-standard//Standard-Retry', Operation Key: '', Result: '503', Handled: 'True', Attempt: '3', Execution Time: 0.4391ms
+
+
+[xUnit.net 00:00:04.86]   Finished:    Quotes.Tests.Unit
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.Bulkhead_RejectsThirdConcurrentRequest_WhenLimitIsTwo [12 ms]
+  Standard Output Messages:
+ [Error] Polly: Resilience event occurred. EventName: 'OnRateLimiterRejected', Source: 'EntraBackchannel-standard//Standard-RateLimiter', Operation Key: '', Result: ''
+ [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel bulkhead REJECTED a request. Concurrency limit: 2, queue limit: 0
+ Third concurrent request rejected; backend calls: 2
+ Request accepted after permits were released; backend calls: 3
+
+
+
+Test Run Successful.
+Total tests: 13
+     Passed: 13
+ Total time: 5.6446 Seconds

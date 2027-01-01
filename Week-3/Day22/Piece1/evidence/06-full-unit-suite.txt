@@ -1,0 +1,4 @@
+Test run for C:\Users\hp\OneDrive\Desktop\ThinkBridge\Day3\Piece2\Quotes.Tests.Unit\bin\Debug\net11.0\Quotes.Tests.Unit.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   246, Skipped:     0, Total:   246, Duration: 6 s - Quotes.Tests.Unit.dll (net11.0)

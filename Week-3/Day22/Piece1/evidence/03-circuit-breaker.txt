@@ -1,0 +1,55 @@
+Test run for C:\Users\hp\OneDrive\Desktop\ThinkBridge\Day3\Piece2\Quotes.Tests.Unit\bin\Debug\net11.0\Quotes.Tests.Unit.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+C:\Users\hp\OneDrive\Desktop\ThinkBridge\Day3\Piece2\Quotes.Tests.Unit\bin\Debug\net11.0\Quotes.Tests.Unit.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 11.0.1)
+[xUnit.net 00:00:01.03]   Discovering: Quotes.Tests.Unit
+[xUnit.net 00:00:01.16]   Discovered:  Quotes.Tests.Unit
+[xUnit.net 00:00:01.20]   Starting:    Quotes.Tests.Unit
+     Warning:
+     The component "Fluent Assertions" is governed by the rules defined in the Xceed License Agreement and
+     the Xceed Fluent Assertions Community License. You may use Fluent Assertions free of charge for
+     non-commercial use only. An active subscription is required to use Fluent Assertions for commercial use.
+     Please contact Xceed Sales mailto:sales@xceed.com to acquire a subscription at a very low cost.
+     A paid commercial license supports the development and continued increasing support of
+     Fluent Assertions users under both commercial and community licenses. Help us
+     keep Fluent Assertions at the forefront of unit testing.
+     For more information, visit https://xceed.com/products/unit-testing/fluent-assertions/
+[xUnit.net 00:00:01.55]   Finished:    Quotes.Tests.Unit
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.Circuit_Reopens_WhenHalfOpenProbeFails [271 ms]
+  Standard Output Messages:
+ POST -> 503; backend calls: 1
+ POST -> 503; backend calls: 2
+ POST -> 503; backend calls: 3
+ T+0.000s [Error] Polly: Resilience event occurred. EventName: 'OnCircuitOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: '503'
+ T+0.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit OPENED for 5 s. HTTP status: ServiceUnavailable
+ POST -> 503; backend calls: 4
+ T+5.000s [Warning] Polly: Resilience event occurred. EventName: 'OnCircuitHalfOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: ''
+ T+5.000s [Information] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit HALF-OPEN. Sending one probe request
+ T+5.000s [Error] Polly: Resilience event occurred. EventName: 'OnCircuitOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: '503'
+ T+5.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit OPENED for 5 s. HTTP status: ServiceUnavailable
+ POST -> 503; backend calls: 5
+ GET -> BrokenCircuitException; backend calls: 5
+
+
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.Circuit_Opens_FailsFast_ThenHalfOpens_AndClosesAfterSuccessfulProbe [20 ms]
+  Standard Output Messages:
+ POST -> 503; backend calls: 1
+ POST -> 503; backend calls: 2
+ POST -> 503; backend calls: 3
+ T+0.000s [Error] Polly: Resilience event occurred. EventName: 'OnCircuitOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: '503'
+ T+0.000s [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit OPENED for 5 s. HTTP status: ServiceUnavailable
+ POST -> 503; backend calls: 4
+ GET -> BrokenCircuitException; backend calls: 4
+ GET -> BrokenCircuitException; backend calls: 4
+ T+5.000s [Warning] Polly: Resilience event occurred. EventName: 'OnCircuitHalfOpened', Source: 'EntraBackchannel-standard//Standard-CircuitBreaker', Operation Key: '', Result: ''
+ T+5.000s [Information] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit HALF-OPEN. Sending one probe request
+ T+5.000s [Information] Piece2.Resilience.EntraBackchannel: Entra backchannel circuit CLOSED. Normal traffic resumed
+ GET -> 200; backend calls: 5
+ GET -> 200; backend calls: 6
+
+
+
+Test Run Successful.
+Total tests: 2
+     Passed: 2
+ Total time: 2.3579 Seconds
