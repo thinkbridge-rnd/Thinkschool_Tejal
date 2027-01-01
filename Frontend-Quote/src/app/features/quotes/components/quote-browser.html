@@ -1,0 +1,84 @@
+<header class="page-header">
+      <h2>Browse quotes</h2>
+      <p class="muted">Select a quote to read it alongside the list.</p>
+    </header>
+
+    <section class="browser">
+      <div class="browser-list">
+        @if (listLoading()) {
+          <p class="loading" data-testid="list-loading" aria-busy="true">Loading quotes…</p>
+        } @else if (listError(); as error) {
+          <div class="error" role="alert" data-testid="list-error">
+            <p>Could not load quotes. {{ error.message }}</p>
+            @if (listFieldErrors().length > 0) {
+              <ul data-testid="list-field-errors">
+                @for (message of listFieldErrors(); track $index) {
+                  <li>{{ message }}</li>
+                }
+              </ul>
+            }
+            <button type="button" (click)="loadPage(page())">Retry</button>
+          </div>
+        } @else {
+          <ul class="browser-items">
+            @for (quote of quotes(); track quote.id) {
+              <li>
+                <button
+                  type="button"
+                  class="browser-item"
+                  data-testid="list-item"
+                  [class.selected]="quote.id === selectedId()"
+                  [attr.aria-pressed]="quote.id === selectedId()"
+                  (click)="select(quote.id)"
+                >
+                  <span>“{{ quote.text }}”</span>
+                  <span class="muted">— {{ quote.author }}</span>
+                </button>
+              </li>
+            } @empty {
+              <li class="empty" data-testid="list-empty">No quotes to show yet.</li>
+            }
+          </ul>
+        }
+
+        <nav class="pager" aria-label="Pagination">
+          <button type="button" (click)="loadPage(page() - 1)" [disabled]="!hasPrevious() || listLoading()">‹ Previous</button>
+          <span data-testid="page-info">{{ pageInfo() }}</span>
+          <button type="button" (click)="loadPage(page() + 1)" [disabled]="!hasNext() || listLoading()">Next ›</button>
+        </nav>
+      </div>
+
+      <div class="browser-detail" aria-live="polite">
+        @if (detailLoading()) {
+          <p class="loading" data-testid="detail-loading" aria-busy="true">Loading quote…</p>
+        } @else if (detailError(); as error) {
+          @if (error.status === 404) {
+            <div class="error" role="alert" data-testid="detail-not-found">
+              <p>Quote not found. It may have been deleted.</p>
+            </div>
+          } @else {
+            <div class="error" role="alert" data-testid="detail-error">
+              <p>Could not load this quote. {{ error.message }}</p>
+              <button type="button" (click)="retryDetail()">Retry</button>
+            </div>
+          }
+        } @else if (selectedQuote(); as quote) {
+          <article class="quote detail" data-testid="detail">
+            <blockquote>“{{ quote.text }}”</blockquote>
+            <p class="author">— {{ quote.author }}</p>
+            <dl>
+              <dt>Id</dt>
+              <dd><code>{{ quote.id }}</code></dd>
+              <dt>Created</dt>
+              <dd data-testid="detail-created">{{ quote.createdAt ? (quote.createdAt | date: 'medium') : 'Unknown' }}</dd>
+              <dt>Tag</dt>
+              <dd>{{ quote.tag ?? '—' }}</dd>
+              <dt>Category</dt>
+              <dd>{{ quote.category ?? '—' }}</dd>
+            </dl>
+          </article>
+        } @else {
+          <p class="empty" data-testid="detail-placeholder">Select a quote to see its details.</p>
+        }
+      </div>
+    </section>
