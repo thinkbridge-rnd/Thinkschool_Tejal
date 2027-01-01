@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../../BuildingBlocks/CrowdPulse.BuildingBlocks/CrowdPulse.BuildingBlocks.csproj" />
+    <ProjectReference Include="../CrowdPulse.Modules.Events.Contracts/CrowdPulse.Modules.Events.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>
