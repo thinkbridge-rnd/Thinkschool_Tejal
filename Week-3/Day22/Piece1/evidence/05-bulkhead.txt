@@ -1,0 +1,30 @@
+Test run for C:\Users\hp\OneDrive\Desktop\ThinkBridge\Day3\Piece2\Quotes.Tests.Unit\bin\Debug\net11.0\Quotes.Tests.Unit.dll (.NETCoreApp,Version=v11.0)
+A total of 1 test files matched the specified pattern.
+C:\Users\hp\OneDrive\Desktop\ThinkBridge\Day3\Piece2\Quotes.Tests.Unit\bin\Debug\net11.0\Quotes.Tests.Unit.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 11.0.1)
+[xUnit.net 00:00:01.03]   Discovering: Quotes.Tests.Unit
+[xUnit.net 00:00:01.17]   Discovered:  Quotes.Tests.Unit
+[xUnit.net 00:00:01.20]   Starting:    Quotes.Tests.Unit
+     Warning:
+     The component "Fluent Assertions" is governed by the rules defined in the Xceed License Agreement and
+     the Xceed Fluent Assertions Community License. You may use Fluent Assertions free of charge for
+     non-commercial use only. An active subscription is required to use Fluent Assertions for commercial use.
+     Please contact Xceed Sales mailto:sales@xceed.com to acquire a subscription at a very low cost.
+     A paid commercial license supports the development and continued increasing support of
+     Fluent Assertions users under both commercial and community licenses. Help us
+     keep Fluent Assertions at the forefront of unit testing.
+     For more information, visit https://xceed.com/products/unit-testing/fluent-assertions/
+[xUnit.net 00:00:01.59]   Finished:    Quotes.Tests.Unit
+  Passed Quotes.Tests.Unit.Resilience.EntraBackchannelResilienceTests.Bulkhead_RejectsThirdConcurrentRequest_WhenLimitIsTwo [328 ms]
+  Standard Output Messages:
+ [Error] Polly: Resilience event occurred. EventName: 'OnRateLimiterRejected', Source: 'EntraBackchannel-standard//Standard-RateLimiter', Operation Key: '', Result: ''
+ [Warning] Piece2.Resilience.EntraBackchannel: Entra backchannel bulkhead REJECTED a request. Concurrency limit: 2, queue limit: 0
+ Third concurrent request rejected; backend calls: 2
+ Request accepted after permits were released; backend calls: 3
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 2.3248 Seconds
