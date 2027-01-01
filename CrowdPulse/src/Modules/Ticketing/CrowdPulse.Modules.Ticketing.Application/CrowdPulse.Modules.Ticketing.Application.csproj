@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../CrowdPulse.Modules.Ticketing.Domain/CrowdPulse.Modules.Ticketing.Domain.csproj" />
+    <ProjectReference Include="../CrowdPulse.Modules.Ticketing.Contracts/CrowdPulse.Modules.Ticketing.Contracts.csproj" />
+    <ProjectReference Include="../../Events/CrowdPulse.Modules.Events.Contracts/CrowdPulse.Modules.Events.Contracts.csproj" />
+    <ProjectReference Include="../../Bookings/CrowdPulse.Modules.Bookings.Contracts/CrowdPulse.Modules.Bookings.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>
